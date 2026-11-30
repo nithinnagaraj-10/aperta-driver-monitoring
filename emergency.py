@@ -62,8 +62,16 @@ class ContactsStore:
         try:
             if self.path.is_file():
                 data = json.loads(self.path.read_text(encoding="utf-8"))
-                self.contacts = [c for c in data.get("contacts", []) if isinstance(c, dict)][:MAX_CONTACTS]
-        except (OSError, json.JSONDecodeError) as exc:
+                raw = data.get("contacts", []) if isinstance(data, dict) else []
+                self.contacts = []
+                for c in raw if isinstance(raw, list) else []:
+                    try:                       # re-validate: the file may have been edited or corrupted
+                        if isinstance(c, dict):
+                            self.contacts.append({**self.validate(c), "id": str(c.get("id") or uuid.uuid4().hex[:10])[:20]})
+                    except ValueError as exc:
+                        log.warning("Skipping invalid emergency contact in %s: %s", self.path, exc)
+                self.contacts = self.contacts[:MAX_CONTACTS]
+        except (OSError, ValueError) as exc:     # ValueError covers bad JSON and bad UTF-8
             log.warning("Could not read emergency contacts %s: %s", self.path, exc)
 
     def _save(self) -> None:
@@ -287,7 +295,11 @@ class EmergencyManager:
                          name="emergency-dispatch", daemon=True).start()
 
     def _dispatch_worker(self, msg: Message, contacts: List[dict], stage: str) -> None:
-        results = [r.to_dict() for r in dispatch(self._channels_factory(), contacts, msg)]
+        try:
+            results = [r.to_dict() for r in dispatch(self._channels_factory(), contacts, msg)]
+        except Exception as exc:  # noqa: BLE001 - never leave the UI stuck on "sending..."
+            log.exception("Emergency dispatch failed")
+            results = [{"channel": "all", "target": "", "ok": False, "detail": f"dispatch error: {exc}"[:300]}]
         vehicle = []
         if stage == "notify":
             try:

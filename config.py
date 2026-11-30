@@ -13,6 +13,7 @@ Units: seconds for durations, degrees for angles, 0..1 for ratios/confidences.
 from __future__ import annotations
 
 import json
+import math
 import logging
 import os
 from dataclasses import asdict, dataclass, field, fields
@@ -252,36 +253,47 @@ class AppConfig:
         Returns the dict of values actually applied. Raises ValueError on
         unknown keys or values of the wrong type.
         """
-        applied: Dict[str, Any] = {}
+        sections = {f.name for f in fields(self)}
+        staged = []                                   # validate everything first: all-or-nothing
         for section_name, values in data.items():
+            if section_name not in sections:
+                raise ValueError(f"Unknown config section '{str(section_name)[:40]}'")
             if editable_only and section_name not in self.EDITABLE_SECTIONS:
                 raise ValueError(f"Section '{section_name}' cannot be edited at runtime")
-            section = getattr(self, section_name, None)
-            if section is None or not isinstance(values, dict):
-                raise ValueError(f"Unknown config section '{section_name}'")
-            valid = {f.name: f.type for f in fields(section)}
+            if not isinstance(values, dict):
+                raise ValueError(f"Section '{section_name}' must be an object")
+            section = getattr(self, section_name)
+            valid = {f.name for f in fields(section)}
             for key, value in values.items():
                 if key not in valid:
-                    raise ValueError(f"Unknown setting '{section_name}.{key}'")
-                current = getattr(section, key)
-                setattr(section, key, _coerce(value, current, f"{section_name}.{key}"))
-                applied.setdefault(section_name, {})[key] = getattr(section, key)
+                    raise ValueError(f"Unknown setting '{section_name}.{str(key)[:40]}'")
+                staged.append((section_name, section, key,
+                               _coerce(value, getattr(section, key), f"{section_name}.{key}")))
+        applied: Dict[str, Any] = {}
+        for section_name, section, key, value in staged:
+            setattr(section, key, value)
+            applied.setdefault(section_name, {})[key] = value
         return applied
 
     def save_overrides(self, path: Path = SETTINGS_FILE) -> None:
         """Persist the editable sections so they survive restarts."""
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {s: asdict(getattr(self, s)) for s in self.EDITABLE_SECTIONS}
-        path.write_text(json.dumps(data, indent=2))
+        tmp = path.with_suffix(".tmp")           # write-then-rename: a crash never leaves half a file
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp.replace(path)
 
     @classmethod
     def load(cls, path: Path = SETTINGS_FILE) -> "AppConfig":
         cfg = cls()
         if path.exists():
             try:
-                cfg.update_from_dict(json.loads(path.read_text()))
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("settings file is not a JSON object")
+                cfg.update_from_dict(data)
                 log.info("Loaded settings overrides from %s", path)
-            except (ValueError, json.JSONDecodeError) as exc:
+            except (OSError, ValueError) as exc:    # ValueError covers bad JSON and bad UTF-8
                 log.warning("Ignoring invalid settings file %s: %s", path, exc)
         env_source = os.environ.get("DMS_CAMERA_SOURCE")
         if env_source:
@@ -296,14 +308,34 @@ def _coerce(value: Any, current: Any, name: str) -> Any:
             if isinstance(value, str):
                 return value.strip().lower() in ("1", "true", "yes", "on")
             return bool(value)
-        if isinstance(current, int):
-            out = int(value)
-        elif isinstance(current, float):
-            out = float(value)
+        if isinstance(current, (int, float)):
+            if isinstance(value, (list, dict)) or value is None:
+                raise TypeError
+            num = float(value)
+            if not math.isfinite(num):
+                raise ValueError
+            out = int(num) if isinstance(current, int) else num
         else:
+            if isinstance(value, (list, dict)) or value is None:
+                raise TypeError
             return str(value).strip()[:500]
-    except (TypeError, ValueError):
-        raise ValueError(f"Invalid value for {name}: {value!r}") from None
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"Invalid value for {name}: {str(value)[:40]!r}") from None
     if out < 0:
         raise ValueError(f"{name} must not be negative")
+    if out > MAX_SETTING_VALUE:
+        raise ValueError(f"{name} is unrealistically large (max {MAX_SETTING_VALUE:g})")
+    limit = SETTING_LIMITS.get(name.split(".", 1)[1] if "." in name else name)
+    if limit is not None and not (limit[0] <= out <= limit[1]):
+        raise ValueError(f"{name} must be between {limit[0]:g} and {limit[1]:g}")
     return out
+
+
+MAX_SETTING_VALUE = 1_000_000
+# Settings whose valid range is narrower than "non-negative" (by field name).
+SETTING_LIMITS = {
+    "jpeg_quality": (10, 100),
+    "open_percentile": (0, 100),
+    "closed_percentile": (0, 100),
+    "clip_width": (64, 1920),
+}

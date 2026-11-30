@@ -232,8 +232,9 @@ class MonitoringEngine:
         try:
             info = self._prepare_session(source, driver_label, on_frame, camera, simulated)
             if background:
-                self._thread = threading.Thread(target=self._loop, name="monitor-loop", daemon=True)
-                self._thread.start()
+                t = threading.Thread(target=self._loop, name="monitor-loop", daemon=True)
+                t.start()
+                self._thread = t        # publish only a started thread, so stop_session can always join it
         finally:
             self._start_lock.release()
         if not background:
@@ -309,12 +310,21 @@ class MonitoringEngine:
         self._stop.set()
 
     def stop_session(self) -> Optional[int]:
-        sid = self.session_id
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=10)
-        self._thread = None
-        return sid
+        # Wait for a session that is still starting, so a start and a stop arriving
+        # together (double clicks, two tabs) cannot interleave.
+        got_lock = self._start_lock.acquire(timeout=15)
+        try:
+            sid = self.session_id
+            self._stop.set()
+            t = self._thread
+            if t is not None and t is not threading.current_thread():
+                t.join(timeout=10)
+            if self._thread is t:
+                self._thread = None
+            return sid
+        finally:
+            if got_lock:
+                self._start_lock.release()
 
     def shutdown(self) -> None:
         self.stop_session()

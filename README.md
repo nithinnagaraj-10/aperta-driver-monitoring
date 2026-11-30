@@ -48,7 +48,7 @@ SQLite database and shows everything on a live web dashboard.
 | **Simulation Lab** | 7 scripted scenarios through the real pipeline with expected-vs-observed checks; flagged `simulated`, never alert anyone | Implemented (also run as automated tests) |
 | **Performance & reliability** | Per-stage timing, latency p95, FPS, CPU, memory, camera health and a 5-part detection reliability score; low reliability pauses fatigue learning, never alarms | Implemented |
 | **Insights & privacy** | Cross-session trends, time-of-day risk, recurring problems, alert effectiveness, CSV; data overview, retention, delete Lab sessions / all data | Implemented |
-| Other | Screen wake lock during sessions · GPS speed · SQLite with additive migrations · 151 automated tests | Implemented |
+| Other | Screen wake lock during sessions · GPS speed · SQLite with additive migrations · 184 automated tests | Implemented |
 
 Event types: `PROLONGED_EYE_CLOSURE`, `DROWSINESS_WARNING`, `LOOKING_AWAY`,
 `PHONE_DETECTED`, `FACE_NOT_VISIBLE`, `CAMERA_UNAVAILABLE`.
@@ -160,6 +160,29 @@ They do **not** prove real-camera accuracy — for that, follow
 [`docs/EVALUATION.md`](docs/EVALUATION.md) and run `scripts/evaluate.py` on
 labelled recordings. Manual test cases are in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md).
 
+### Hostile and stress testing
+
+```bash
+python -m pytest tests/test_hostile.py   # every API route attacked with malformed/huge/malicious input
+python -m pytest tests/test_torture.py   # broken & extreme videos through the REAL models, corrupted data files
+python scripts/stress.py 300             # 5-minute load/soak test on a real server (throw-away data)
+```
+
+* **Hostile API tests**: wrong types, NaN/infinity, 2 MB strings, deeply nested
+  JSON, path traversal, header injection, oversized ids, upload attacks,
+  start/stop spam, and 8 threads hammering the API at once. No route may
+  return a 500 or a traceback.
+* **Browser attacks**: a malicious page open in the same browser cannot start
+  the webcam, press SOS, delete data or read reports (cross-site and
+  DNS-rebinding requests are refused with 403).
+* **Torture tests**: black, white, noise, strobe, 2x2, 4K, portrait, grayscale,
+  1 fps and 120 fps videos, plus zero-byte, truncated, random-bytes and text
+  files posing as video, all through the real MediaPipe models. Corrupted
+  settings, contacts, profile and database files must not stop the app.
+* **Soak result** (5 min, 34 concurrent clients, real models): 37,482 API
+  requests, 21,727 live-status messages, 9,320 video frames, 422 abrupt
+  disconnects - **0 errors**, memory flat (~260 MB), no leaked threads.
+
 ---
 
 ## Project structure
@@ -199,7 +222,7 @@ driver-monitoring-system/
 ├── scripts/
 │   ├── download_models.py
 │   └── evaluate.py      precision/recall/F1/latency/false alarms per hour
-├── tests/               151 automated tests
+├── tests/               184 automated tests
 ├── models/              downloaded model files (git-ignored)
 ├── data/                SQLite DB, logs, uploads (git-ignored)
 └── docs/                report, architecture, evaluation, test report, demo & viva
@@ -290,7 +313,7 @@ all run exactly the same code.
 | 3 Drowsiness — time-based closure, blinks, PERCLOS, yawns, alarms | Implemented and unit-tested with synthetic timelines. |
 | 4 Distraction — head pose, baseline, sustained deviation, phone | Implemented; head pose verified against synthetic projections; phone logic unit-tested. |
 | 5 Alert engine, dashboard, SQLite, CSV | Implemented; API and storage covered by integration tests; UI reviewed in headless Chromium. |
-| 6 Testing & debugging | 151 automated tests pass (adaptive eye model, alert levels, risk, emergency workflow, snapshots, PDF, exports added). Real-camera manual tests and accuracy measurements **not yet performed** — see `docs/TEST_REPORT.md`. |
+| 6 Testing & debugging | 184 automated tests pass (adaptive eye model, alert levels, risk, emergency workflow, snapshots, PDF, exports added). Real-camera manual tests and accuracy measurements **not yet performed** — see `docs/TEST_REPORT.md`. |
 | 8 Safety upgrade | Adaptive eye detection, low-light boost, 5-level alerts with voice, dynamic risk UI, incident snapshots, PDF reports, dataset export, emergency safety net. Verified end-to-end with a scripted test-double; **verify adaptive detection with a real camera and several people**. |
 | 7 Submission documents | Report, architecture, evaluation protocol, demo plan, slides outline and viva Q&A in `docs/`. Results sections are left for your measured data. |
 

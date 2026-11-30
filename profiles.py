@@ -18,6 +18,7 @@ delete any profile from Settings.
 from __future__ import annotations
 
 import json
+import math
 import logging
 import re
 import threading
@@ -48,6 +49,27 @@ def _blend(old: Optional[dict], new: Optional[dict]) -> Optional[dict]:
     return out
 
 
+def _clean_profile(p) -> Optional[dict]:
+    """Keep a stored profile only in the shape the app writes; drop anything hand-edited or corrupted."""
+    if not isinstance(p, dict):
+        return None
+    out = {"name": str(p.get("name", ""))[:60]}
+    for k in ("sessions", "created", "updated"):
+        v = p.get(k)
+        out[k] = v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else 0
+    out["sessions"] = int(out["sessions"])
+    out["calibrated"] = bool(p.get("calibrated"))
+    for k in ("eyes", "pose", "mouth", "blink"):
+        v = p.get(k)
+        if isinstance(v, dict):
+            nums = {a: b for a, b in v.items() if isinstance(a, str) and isinstance(b, (int, float))
+                    and not isinstance(b, bool) and math.isfinite(b)}
+            out[k] = nums or None
+        else:
+            out[k] = None
+    return out
+
+
 class ProfileStore:
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -55,8 +77,11 @@ class ProfileStore:
         self.profiles: Dict[str, dict] = {}
         try:
             if self.path.is_file():
-                self.profiles = json.loads(self.path.read_text(encoding="utf-8")).get("profiles", {})
-        except (OSError, json.JSONDecodeError) as exc:
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+                raw = data.get("profiles", {}) if isinstance(data, dict) else {}
+                self.profiles = {str(k)[:40]: v for k, v in ((k, _clean_profile(v)) for k, v in
+                                 (raw.items() if isinstance(raw, dict) else [])) if v}
+        except (OSError, ValueError) as exc:     # ValueError covers bad JSON and bad UTF-8
             log.warning("Could not read driver profiles %s: %s", self.path, exc)
 
     def _save(self) -> None:

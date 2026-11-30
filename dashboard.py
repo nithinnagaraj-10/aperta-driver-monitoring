@@ -50,6 +50,7 @@ import logging
 import time
 import uuid
 import zipfile
+from urllib.parse import urlsplit
 from datetime import datetime
 from pathlib import Path
 
@@ -67,6 +68,8 @@ log = logging.getLogger(__name__)
 UPLOAD_DIR = DATA_DIR / "uploads"
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
 MAX_UPLOAD_MB = 500
+LOCAL_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = SETTINGS_FILE,
@@ -77,6 +80,16 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
 
     def error(msg: str, code: int = 400):
         return jsonify({"ok": False, "error": msg}), code
+
+    def arg_int(name: str, default=None, lo: int = -1_000_000_000, hi: int = 1_000_000_000):
+        """Integer query parameter, or `default` when missing, malformed or out of range."""
+        v = request.args.get(name, type=int)
+        return v if v is not None and lo <= v <= hi else default
+
+    def json_body() -> dict:
+        """The request's JSON object, or {} for a missing, invalid or non-object body."""
+        body = request.get_json(silent=True)
+        return body if isinstance(body, dict) else {}
 
     # ------------------------------------------------------------ pages
     @app.get("/")
@@ -136,7 +149,7 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
     # --------------------------------------------------------- session
     @app.post("/api/session/start")
     def start_session():
-        body = request.get_json(silent=True) or {}
+        body = json_body()
         source = str(body.get("source", "") or cfg.camera.source).strip()
         driver = str(body.get("driver", "") or "Driver")
         try:
@@ -188,13 +201,13 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
     # --------------------------------------------------------- history
     @app.get("/api/events")
     def events():
-        sid = request.args.get("session_id", type=int)
-        limit = min(request.args.get("limit", default=50, type=int), 1000)
+        sid = arg_int("session_id")
+        limit = arg_int("limit", 50, 1, 1000)
         return jsonify(logger.recent_events(sid, limit) if logger else [])
 
     @app.get("/api/sessions")
     def sessions():
-        rows = logger.list_sessions(request.args.get("limit", default=50, type=int)) if logger else []
+        rows = logger.list_sessions(arg_int("limit", 50, 1, 1000)) if logger else []
         for r in rows:          # sessions recorded before risk scoring existed get scored once
             if r.get("risk_score") is None and r["status"] != "running":
                 summary = logger.session_summary(r["id"])
@@ -309,7 +322,7 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
 
     @app.get("/api/export/incidents.csv")
     def export_incidents():
-        sid = request.args.get("session_id", type=int)
+        sid = arg_int("session_id")
         if not sid:
             return error("session_id is required")
         return csv_response(logger.export_snapshots_csv(sid) if logger else "", f"incidents_session_{sid}.csv")
@@ -319,7 +332,7 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
         """ML-ready bundle: per-session metrics (time series), labelled events, snapshots and a schema README."""
         if not logger:
             return error("No database", 500)
-        sid = request.args.get("session_id", type=int)
+        sid = arg_int("session_id")
         sessions = [logger.get_session(sid)] if sid else logger.list_sessions(10000)
         sessions = [s for s in sessions if s]
         if not sessions:
@@ -363,13 +376,13 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
     @app.get("/api/analytics")
     def analytics():
         from analytics import compute
-        days = request.args.get("days", type=int)
+        days = arg_int("days")
         return jsonify(compute(logger, request.args.get("driver") or None, days if days and days > 0 else None))
 
     @app.get("/api/analytics.csv")
     def analytics_csv():
         from analytics import compute, to_csv
-        days = request.args.get("days", type=int)
+        days = arg_int("days")
         res = compute(logger, request.args.get("driver") or None, days if days and days > 0 else None)
         return csv_response(to_csv(res), "aperta_analytics.csv")
 
@@ -392,7 +405,7 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
     @app.post("/api/privacy/delete-all")
     def privacy_delete_all():
         from privacy import delete_all
-        body = request.get_json(silent=True) or {}
+        body = json_body()
         if body.get("confirm") != "DELETE":
             return error('Type DELETE to confirm')
         try:
@@ -410,9 +423,12 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
 
     @app.post("/api/lab/run")
     def lab_run():
-        body = request.get_json(silent=True) or {}
+        body = json_body()
         try:
-            speed = float(body["speed"]) if body.get("speed") else None
+            try:
+                speed = float(body["speed"]) if body.get("speed") else None
+            except (TypeError, ValueError):
+                return error("Speed must be a number")
             if speed is not None and not 0.5 <= speed <= 8:
                 return error("Speed must be between 0.5x and 8x")
             return jsonify({"ok": True, **engine.start_simulation(str(body.get("scenario", "")), speed)})
@@ -460,14 +476,14 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
     @app.post("/api/emergency/contacts")
     def contacts_add():
         try:
-            return jsonify({"ok": True, "contact": engine.contacts.add(request.get_json(silent=True) or {})})
+            return jsonify({"ok": True, "contact": engine.contacts.add(json_body())})
         except ValueError as exc:
             return error(str(exc))
 
     @app.put("/api/emergency/contacts/<cid>")
     def contacts_update(cid: str):
         try:
-            return jsonify({"ok": True, "contact": engine.contacts.update(cid, request.get_json(silent=True) or {})})
+            return jsonify({"ok": True, "contact": engine.contacts.update(cid, json_body())})
         except ValueError as exc:
             return error(str(exc))
         except KeyError:
@@ -479,7 +495,7 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
 
     @app.post("/api/emergency/cancel")
     def emergency_cancel():
-        body = request.get_json(silent=True) or {}
+        body = json_body()
         engine.acknowledge("voice" if body.get("via") == "voice" else "button")
         return jsonify({"ok": True, "status": em.status()})
 
@@ -516,7 +532,7 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
 
     @app.post("/api/location")
     def location():
-        body = request.get_json(silent=True) or {}
+        body = json_body()
         try:
             def opt(k):
                 v = body.get(k)
@@ -532,13 +548,13 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
 
     @app.get("/api/export/events.csv")
     def export_events():
-        sid = request.args.get("session_id", type=int)
+        sid = arg_int("session_id")
         name = f"events_session_{sid}.csv" if sid else "events_all_sessions.csv"
         return csv_response(logger.export_events_csv(sid) if logger else "", name)
 
     @app.get("/api/export/metrics.csv")
     def export_metrics():
-        sid = request.args.get("session_id", type=int)
+        sid = arg_int("session_id")
         if not sid:
             return error("session_id is required")
         return csv_response(logger.export_metrics_csv(sid) if logger else "", f"metrics_session_{sid}.csv")
@@ -571,9 +587,36 @@ def create_app(engine: MonitoringEngine, cfg: AppConfig, settings_path: Path = S
         engine.load_models()
         return jsonify({"ok": True, "models": engine.get_status()["models"]})
 
+    # ------------------------------------------------------ request guard
+    # The server only listens on this computer, but any web page open in the
+    # browser can still send requests to localhost. Without this guard a
+    # malicious site could start the webcam, press SOS (alerting real
+    # contacts) or wipe all data, and a DNS-rebinding site could read reports.
+    @app.before_request
+    def reject_foreign_requests():
+        hostname = (urlsplit("//" + (request.host or "")).hostname or "").lower()
+        if cfg.server.host in ("127.0.0.1", "localhost", "::1") and hostname not in LOCAL_HOSTNAMES:
+            return error("Requests must use localhost", 403)
+        for v in (request.view_args or {}).values():
+            if isinstance(v, int) and not 0 <= v < 2 ** 63:
+                return error("Not found", 404)
+        site = request.headers.get("Sec-Fetch-Site", "")
+        mode = request.headers.get("Sec-Fetch-Mode", "")
+        if site == "cross-site" and not (request.method == "GET" and mode == "navigate"):
+            return error("Cross-site requests are not allowed", 403)
+        if request.method in UNSAFE_METHODS:
+            origin = request.headers.get("Origin")
+            if origin is not None and urlsplit(origin).netloc.lower() != (request.host or "").lower():
+                return error("Cross-origin requests are not allowed", 403)
+
     @app.errorhandler(413)
     def too_large(_):
         return error(f"File too large (max {MAX_UPLOAD_MB} MB)", 413)
+
+    @app.errorhandler(500)
+    def internal_error(_):
+        # last line of defence: a JSON message the UI can show, never an HTML traceback page
+        return error("Internal error - see data/app.log", 500)
 
     return app
 

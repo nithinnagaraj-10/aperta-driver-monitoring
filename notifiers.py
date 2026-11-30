@@ -255,12 +255,18 @@ def build_channels(ntfy_server: str, webhook_url: str) -> List[Channel]:
 def dispatch(channels: List[Channel], contacts: List[dict], msg: Message) -> List[Result]:
     """Send `msg` to every contact on every configured channel they have an address for.
 
-    The webhook is sent once (it is not per contact). Failures are returned,
-    never raised."""
-    results: List[Result] = []
+    All deliveries run in parallel, so one slow or unreachable service (each
+    has a 10 s timeout) never delays the others. The webhook is sent once (it
+    is not per contact). Failures are returned, never raised. Results keep a
+    stable channel-then-contact order."""
+    jobs = []
     webhook_done = False
     for ch in channels:
-        if not ch.configured():
+        try:
+            if not ch.configured():
+                continue
+        except Exception as exc:  # noqa: BLE001 - a broken channel must not stop the others
+            log.warning("Channel %s unusable: %s", getattr(ch, "name", "?"), exc)
             continue
         if isinstance(ch, WebhookChannel):
             if webhook_done:
@@ -269,10 +275,18 @@ def dispatch(channels: List[Channel], contacts: List[dict], msg: Message) -> Lis
             targets = [{"name": "all contacts"}]
         else:
             targets = [c for c in contacts if ch.target_for(c)]
-        for contact in targets:
-            try:
-                results.append(ch.send(contact, msg))
-            except Exception as exc:
-                log.warning("Emergency notification via %s failed: %s", ch.name, exc)
-                results.append(Result(ch.name, ch.target_for(contact), False, str(exc)[:300]))
-    return results
+        jobs.extend((ch, c) for c in targets)
+    if not jobs:
+        return []
+
+    def run(job) -> Result:
+        ch, contact = job
+        try:
+            return ch.send(contact, msg)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Emergency notification via %s failed: %s", ch.name, exc)
+            return Result(ch.name, ch.target_for(contact), False, str(exc)[:300])
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(16, len(jobs)), thread_name_prefix="notify") as pool:
+        return list(pool.map(run, jobs))

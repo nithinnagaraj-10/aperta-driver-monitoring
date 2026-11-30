@@ -34,7 +34,7 @@ def parse_source(source: Union[str, int]) -> Union[int, str]:
     if isinstance(source, int):
         return source
     s = str(source).strip()
-    return int(s) if s.isdigit() else s
+    return int(s) if s.isdigit() and len(s) <= 3 else s   # long digit strings are not camera indexes
 
 
 def is_valid_frame(frame: Optional[np.ndarray]) -> bool:
@@ -83,17 +83,21 @@ class Camera:
     # --------------------------------------------------------------- lifecycle
     def open(self) -> "Camera":
         self.release()
-        if self.is_file:
-            cap = cv2.VideoCapture(self.source)
-        else:
-            # AVFoundation on macOS and DirectShow on Windows open faster and more
-            # reliably than the default backend for USB/built-in webcams.
-            backend = {"Darwin": cv2.CAP_AVFOUNDATION, "Windows": cv2.CAP_DSHOW}.get(
-                platform.system(), cv2.CAP_ANY)
-            cap = cv2.VideoCapture(self.source, backend)
-            if not cap.isOpened() and backend != cv2.CAP_ANY:
-                cap.release()
+        try:
+            if self.is_file:
                 cap = cv2.VideoCapture(self.source)
+            else:
+                # AVFoundation on macOS and DirectShow on Windows open faster and more
+                # reliably than the default backend for USB/built-in webcams.
+                backend = {"Darwin": cv2.CAP_AVFOUNDATION, "Windows": cv2.CAP_DSHOW}.get(
+                    platform.system(), cv2.CAP_ANY)
+                cap = cv2.VideoCapture(self.source, backend)
+                if not cap.isOpened() and backend != cv2.CAP_ANY:
+                    cap.release()
+                    cap = cv2.VideoCapture(self.source)
+        except (cv2.error, OverflowError, TypeError, ValueError) as exc:
+            # e.g. a camera index too large for OpenCV, or a path with characters it rejects
+            raise CameraUnavailableError(f"Could not open video source {self.source!r}: {exc}") from None
         if not cap.isOpened():
             cap.release()
             hint = ("Check the file path." if self.is_file else
