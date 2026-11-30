@@ -55,6 +55,24 @@ Event types: `PROLONGED_EYE_CLOSURE`, `DROWSINESS_WARNING`, `LOOKING_AWAY`,
 
 ---
 
+## Live web version (runs in the browser)
+
+[`live/`](live/) is a browser port of the detection, alert, risk and emergency logic.
+MediaPipe runs **inside the visitor's browser** (WebAssembly + GPU), so anyone can use
+their own webcam from a link and no video ever leaves their device. It is a static
+site deployed on Vercel; sessions are kept in the browser's local storage and emergency
+alerts go out as ntfy push notifications.
+
+```bash
+python live/test/serve.py 8090      # local preview with the same security headers as Vercel
+cd live && node --test test/core.test.mjs   # logic tests
+```
+
+The desktop Python app (below) still has the richest feature set: PDF reports,
+black-box clips, email/Telegram alerts, the Simulation Lab and analytics.
+
+---
+
 ## Quick start
 
 ### macOS

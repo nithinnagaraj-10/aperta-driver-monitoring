@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Aperta — live driver drowsiness &amp; distraction monitor</title>
+  <meta name="description" content="Aperta watches your webcam for signs of drowsiness and distraction and raises escalating alarms. Runs entirely in your browser — video never leaves your device.">
+  <meta name="theme-color" content="#0B1120">
+  <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-risk="idle">
+  <header class="top">
+    <img src="brand/logo-on-dark.svg" alt="Aperta" class="logo" width="132" height="32">
+    <nav class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-tab="drive" aria-selected="true">Drive</button>
+      <button role="tab" class="tab" data-tab="history" aria-selected="false">History</button>
+      <button role="tab" class="tab" data-tab="safety" aria-selected="false">Safety net</button>
+      <button role="tab" class="tab" data-tab="about" aria-selected="false">About</button>
+    </nav>
+    <span class="privacy-pill" title="All analysis happens in this browser. No video or image is uploaded.">● On-device</span>
+  </header>
+
+  <!-- ============================== DRIVE -->
+  <main id="tab-drive" class="tab-panel">
+    <section class="start card" id="start">
+      <h1>Eyes open. Mind on the road.</h1>
+      <p class="lede">Aperta watches your face through the webcam and warns you when it sees signs of
+        <b>drowsiness</b> (long eye closures, slow blinks, yawning) or <b>distraction</b> (head turned away, phone in view).
+        Everything runs <b>in this browser</b> — your video never leaves your device.</p>
+      <div class="start-row">
+        <label class="fld">Driver name <input id="driver" maxlength="40" placeholder="Driver" autocomplete="off"></label>
+        <button class="btn primary big" id="btn-camera">Start with camera</button>
+        <label class="btn big file-btn">Analyse a video file<input type="file" id="file" accept="video/*" hidden></label>
+      </div>
+      <p class="notice"><b>Safety notice.</b> Student prototype, not a certified safety system. Visual signs cannot diagnose fatigue.
+        Test while stationary or with recorded video. Never drive tired, and never use a phone while driving to test this.</p>
+      <p class="load-msg" id="load-msg" aria-live="polite"></p>
+    </section>
+
+    <section class="live" id="live" hidden>
+      <div class="stage card">
+        <div class="video-wrap" id="video-wrap">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div class="banner" id="banner" hidden><span id="banner-text"></span><button class="btn" id="btn-ack">I'm alert (Space)</button></div>
+          <div class="calib" id="calib" hidden>Look at the road, eyes open… <b id="calib-s"></b></div>
+        </div>
+        <div class="stage-bar">
+          <span class="chip" id="chip-mode">—</span>
+          <span class="chip" id="chip-fps">— fps</span>
+          <span class="spacer"></span>
+          <button class="btn" id="btn-calibrate" title="4 seconds: look straight ahead with eyes open">Calibrate</button>
+          <button class="btn danger" id="btn-sos">SOS</button>
+          <button class="btn" id="btn-stop">Stop</button>
+        </div>
+      </div>
+
+      <aside class="side">
+        <div class="card score-card">
+          <div class="score-ring"><span id="safety">—</span><small>Safety score</small></div>
+          <div class="score-text"><b id="risk-level">Ready</b><span id="risk-msg">Starting…</span></div>
+        </div>
+        <div class="card">
+          <h3>Why</h3>
+          <ul class="why" id="why"><li class="muted">Factors that raise the risk appear here.</li></ul>
+        </div>
+        <div class="card tiles">
+          <div class="tile"><small>Eye openness</small><b id="m-open">—</b></div>
+          <div class="tile"><small>Closed for</small><b id="m-closed">—</b></div>
+          <div class="tile"><small>PERCLOS (60 s)</small><b id="m-perclos">—</b></div>
+          <div class="tile"><small>Blinks / min</small><b id="m-bpm">—</b></div>
+          <div class="tile"><small>Long blinks</small><b id="m-long">—</b></div>
+          <div class="tile"><small>Yawns</small><b id="m-yawns">—</b></div>
+          <div class="tile"><small>Head yaw</small><b id="m-yaw">—</b></div>
+          <div class="tile"><small>Head pitch</small><b id="m-pitch">—</b></div>
+          <div class="tile"><small>Phone</small><b id="m-phone">—</b></div>
+          <div class="tile"><small>Fatigue index</small><b id="m-fatigue">—</b></div>
+        </div>
+        <div class="card">
+          <h3>Last 60 seconds</h3>
+          <svg id="spark" viewBox="0 0 300 70" preserveAspectRatio="none" class="spark" aria-label="Risk over the last minute"></svg>
+        </div>
+        <div class="card">
+          <h3>This session</h3>
+          <ul class="incidents" id="incidents"><li class="muted">Incidents appear here.</li></ul>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- ============================== HISTORY -->
+  <main id="tab-history" class="tab-panel" hidden>
+    <section class="card">
+      <div class="row-head"><h2>Session history</h2><span class="spacer"></span>
+        <button class="btn" id="btn-export-all">Export all (JSON)</button>
+        <button class="btn danger ghost" id="btn-delete-all">Delete all</button></div>
+      <p class="muted">Stored only in this browser (localStorage). Clearing site data removes it.</p>
+      <ul class="sessions" id="sessions"></ul>
+    </section>
+    <section class="card report" id="report" hidden></section>
+  </main>
+
+  <!-- ============================== SAFETY NET -->
+  <main id="tab-safety" class="tab-panel" hidden>
+    <section class="card">
+      <h2>Emergency contacts</h2>
+      <p>If you stop responding to alarms (eyes closed ≥ 4 s, or a critical alarm unanswered for 10 s), Aperta shows a
+        15-second <b>“Are you OK?”</b> countdown. If you don't respond, it sends a push notification to your contacts.
+        Emergency services are <b>never</b> called automatically.</p>
+      <p class="muted">Delivery uses <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> (free, no account):
+        each contact installs the ntfy app and subscribes to a hard-to-guess topic name you agree on.
+        Anyone who knows the topic can read it, so make it unique (e.g. <code>ravi-aperta-7f3k2q</code>).</p>
+      <ul class="contacts" id="contacts"></ul>
+      <form id="contact-form" class="contact-form" autocomplete="off">
+        <label class="fld">Name<input id="c-name" required maxlength="40" placeholder="Ravi"></label>
+        <label class="fld">ntfy topic<input id="c-topic" required maxlength="64" pattern="[A-Za-z0-9_\-]{6,64}" placeholder="ravi-aperta-7f3k2q"></label>
+        <button class="btn primary" type="submit">Add contact</button>
+        <button class="btn" type="button" id="btn-test">Send test alert</button>
+      </form>
+      <p id="contact-msg" class="muted" aria-live="polite"></p>
+      <label class="check"><input type="checkbox" id="share-loc"> Include my location in emergency alerts (asks for permission)</label>
+      <label class="check"><input type="checkbox" id="opt-voice" checked> Spoken prompts</label>
+      <label class="check"><input type="checkbox" id="opt-sound" checked> Alarm sounds</label>
+      <h3>Recent safety activity</h3>
+      <ul class="elog" id="elog"><li class="muted">Nothing yet.</li></ul>
+    </section>
+  </main>
+
+  <!-- ============================== ABOUT -->
+  <main id="tab-about" class="tab-panel" hidden>
+    <section class="card prose">
+      <h2>How it works</h2>
+      <ol>
+        <li><b>Face landmarks.</b> Google MediaPipe Face Landmarker finds 478 points on your face, about 15–30 times a second, on this device.</li>
+        <li><b>Adaptive eyes.</b> Eye Aspect Ratio and MediaPipe's blink score are fused and compared with <i>your own</i> learned open and closed levels, so narrow, wide or asymmetric eyes all work.</li>
+        <li><b>Drowsiness.</b> Eyes closed ≥ 1.5 s is an alarm; PERCLOS (share of the last minute with eyes closed), slow blinks and repeated yawns raise a fatigue warning.</li>
+        <li><b>Distraction.</b> Head turned &gt; 30° or tilted &gt; 20° from your normal forward pose for 2 s, or a phone confirmed in 4 of the last 8 checks.</li>
+        <li><b>Escalation.</b> Advisory → warning → critical → emergency, with louder alarms and spoken prompts. Eyes closed ≥ 4 s, or a critical alarm unanswered for 10 s, starts the emergency countdown.</li>
+      </ol>
+      <h2>Privacy</h2>
+      <p>The camera image is analysed in this browser tab and never uploaded. Session statistics are kept in this browser's local storage.
+        Only an emergency or test alert you configure is sent — to ntfy.sh — and only as text.
+        This site's security policy allows no other outbound connection; that also blocks the usage statistics the MediaPipe library
+        would otherwise try to send to Google.</p>
+      <h2>Limits</h2>
+      <p>This is an academic prototype. It has not been validated on real drivers, works poorly in very dark cabins, with sunglasses,
+        or when the face is out of view, and it cannot detect every kind of fatigue. It is not a substitute for rest.</p>
+      <p class="muted">Source: <a href="https://github.com/nithinnagaraj-10/aperta-driver-monitoring" target="_blank" rel="noopener">github.com/nithinnagaraj-10/aperta-driver-monitoring</a> ·
+        MediaPipe © Google, Apache 2.0 · Barlow Semi Condensed, SIL OFL.</p>
+    </section>
+  </main>
+
+  <!-- emergency countdown -->
+  <div class="emergency" id="emergency" hidden role="alertdialog" aria-labelledby="em-title">
+    <div class="em-box">
+      <h2 id="em-title">Are you OK?</h2>
+      <p id="em-reason">You haven't responded to the alarm.</p>
+      <div class="em-count" id="em-count">15</div>
+      <p id="em-msg">Your emergency contacts will be alerted when the countdown ends.</p>
+      <button class="btn primary huge" id="btn-ok">I'm OK (Space)</button>
+      <button class="btn ghost" id="btn-allclear" hidden>I'm OK — tell my contacts</button>
+    </div>
+  </div>
+
+  <noscript><p class="card">Aperta needs JavaScript to run.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

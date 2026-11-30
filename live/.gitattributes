@@ -1,0 +1,4 @@
+*.wasm binary
+*.task binary
+*.tflite binary
+*.webm binary

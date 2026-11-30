@@ -1,0 +1,219 @@
+// Run: node --test live/test
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  Alerts, CONFIG, Drowsiness, Emergency, LookingAway, PhoneConfirm, eyeAspectRatio, liveRisk,
+  measureFace, percentile, poseFromMatrix, riskFactors,
+} from "../js/core.js";
+import { Monitor } from "../js/engine.js";
+
+const FPS = 20;
+const open = { leftEar: 0.3, rightEar: 0.3, mar: 0.1, leftEyeWidth: 40, rightEyeWidth: 40, blinkLeft: 0.05, blinkRight: 0.05 };
+const shut = { ...open, leftEar: 0.05, rightEar: 0.05, blinkLeft: 0.95, blinkRight: 0.95 };
+const forward = { yaw: 0, pitch: 0 };
+
+function run(mon, seconds, fn, t0 = 0) {
+  let s;
+  for (let i = 0; i < seconds * FPS; i++) {
+    const t = t0 + i / FPS;
+    s = mon.step(t, 1e9 + t, fn(t));
+  }
+  return s;
+}
+
+test("percentile matches numpy linear interpolation", () => {
+  assert.equal(percentile([1, 2, 3, 4], 50), 2.5);
+  assert.equal(percentile([5], 85), 5);
+  assert.ok(Number.isNaN(percentile([], 50)));
+});
+
+test("EAR of a degenerate eye is 0, normal open eye ~0.3", () => {
+  assert.equal(eyeAspectRatio([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]), 0);
+  const e = eyeAspectRatio([[0, 0], [10, -6], [20, -6], [30, 0], [20, 3], [10, 3]]);
+  assert.ok(Math.abs(e - 0.3) < 1e-9);
+});
+
+test("measureFace rejects garbage", () => {
+  assert.equal(measureFace(null), null);
+  assert.equal(measureFace([]), null);
+  assert.equal(measureFace(Array(478).fill([NaN, 1])), null);
+  assert.equal(measureFace(Array(478).fill([1, 1])), null);   // zero-width eyes
+});
+
+test("poseFromMatrix: identity is straight ahead, garbage is null", () => {
+  const p = poseFromMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  assert.ok(Math.abs(p.yaw) < 1e-9 && Math.abs(p.pitch) < 1e-9);
+  assert.equal(poseFromMatrix([1, 2]), null);
+  assert.equal(poseFromMatrix(Array(16).fill(NaN)), null);
+  const a = 0.6;   // rotation about Y by a radians
+  const y = poseFromMatrix([Math.cos(a), 0, -Math.sin(a), 0, 0, 1, 0, 0, Math.sin(a), 0, Math.cos(a), 0, 0, 0, 0, 1]);
+  assert.ok(Math.abs(Math.abs(y.yaw) - a * 180 / Math.PI) < 1e-6, JSON.stringify(y));
+});
+
+test("a normal blink is counted, not alarmed", () => {
+  const m = new Monitor();
+  run(m, 10, () => ({ face: open, pose: forward }));
+  const s = run(m, 0.2, () => ({ face: shut, pose: forward }), 10);
+  run(m, 2, () => ({ face: open, pose: forward }), 10.2);
+  assert.equal(s.level, null);
+  assert.equal(m.drowsy.blinkCount, 1);
+});
+
+test("eyes closed 1.5 s -> critical alarm; 4 s -> emergency countdown", () => {
+  const m = new Monitor();
+  run(m, 10, () => ({ face: open, pose: forward }));
+  let s = run(m, 2, () => ({ face: shut, pose: forward }), 10);
+  assert.equal(s.current.type, "PROLONGED_EYE_CLOSURE");
+  assert.equal(s.level, "critical");
+  assert.ok(s.risk.score >= 80);
+  s = run(m, 2.5, () => ({ face: shut, pose: forward }), 12);
+  assert.equal(s.level, "emergency");
+  assert.equal(s.emergency.state, "countdown");
+  assert.equal(s.risk.level, "emergency");
+});
+
+test("emergency countdown auto-cancels when the driver recovers, notifies when not", () => {
+  const m = new Monitor();
+  run(m, 10, () => ({ face: open, pose: forward }));
+  run(m, 5, () => ({ face: shut, pose: forward }), 10);
+  let s = run(m, 6, () => ({ face: open, pose: forward }), 15);
+  assert.equal(s.emergency.state, "idle");
+
+  const m2 = new Monitor();
+  run(m2, 10, () => ({ face: open, pose: forward }));
+  let notified = false;
+  for (let i = 0; i < 25 * FPS; i++) {
+    const t = 10 + i / FPS;
+    s = m2.step(t, t, { face: shut, pose: forward });
+    if (s.emergency.event === "notify") notified = true;
+  }
+  assert.ok(notified, "contacts were never notified");
+  assert.equal(s.emergency.state, "notified");
+});
+
+test("acknowledge mutes the alarm but a new escalation breaks through", () => {
+  const a = new Alerts();
+  a.update(0, 0, { LOOKING_AWAY: {} });
+  assert.equal(a.alarmLevel(0.1), "warning");
+  a.acknowledge(0.2);
+  assert.equal(a.alarmLevel(0.3), null);
+  a.update(6, 6, { LOOKING_AWAY: {} });              // escalates to critical after 5 s
+  assert.equal(a.level(), "critical");
+  assert.equal(a.alarmLevel(6), "critical");
+});
+
+test("looking away needs 2 s sustained, recovers after looking back", () => {
+  const m = new Monitor();
+  m.looking.setBaseline(0, 0);
+  run(m, 5, () => ({ face: open, pose: forward }));
+  let s = run(m, 1, () => ({ face: open, pose: { yaw: 50, pitch: 0 } }), 5);
+  assert.equal(s.dist.lookingAway, false);
+  s = run(m, 2, () => ({ face: open, pose: { yaw: 50, pitch: 0 } }), 6);
+  assert.equal(s.dist.lookingAway, true);
+  assert.equal(s.current.type, "LOOKING_AWAY");
+  s = run(m, 3, () => ({ face: open, pose: forward }), 8);
+  assert.equal(s.dist.lookingAway, false);
+  s = run(m, 3, () => ({ face: open, pose: forward }), 11);
+  assert.equal(s.level, null);
+});
+
+test("looking-away baseline is learned automatically", () => {
+  const l = new LookingAway();
+  for (let i = 0; i < 200; i++) l.update(i / 20, { yaw: 12, pitch: -8 });
+  assert.ok(l.baseline && Math.abs(l.baseline.yaw - 12) < 0.5 && Math.abs(l.baseline.pitch + 8) < 0.5);
+  assert.equal(l.state.lookingAway, false);
+});
+
+test("face missing 3 s -> FACE_NOT_VISIBLE", () => {
+  const m = new Monitor();
+  run(m, 3, () => ({ face: open, pose: forward }));
+  const s = run(m, 4, () => ({ face: null, pose: null }), 3);
+  assert.equal(s.current.type, "FACE_NOT_VISIBLE");
+});
+
+test("phone needs M-of-N confirmation and clears", () => {
+  const p = new PhoneConfirm();
+  assert.equal(p.update(0, true, 0.9).active, false);
+  for (let i = 1; i < 4; i++) p.update(i * 0.1, true, 0.9);
+  assert.equal(p.update(0.5, false, null).active, true);
+  assert.equal(p.update(3, true, 0.1).active, false);
+  const q = new PhoneConfirm();
+  for (let i = 0; i < 20; i++) q.update(i, true, i % 3 === 0 ? 0.9 : 0.1);   // flicker
+  assert.equal(q.active, false);
+});
+
+test("fatigue: frequent long blinks raise a drowsiness warning", () => {
+  const d = new Drowsiness();
+  let t = 0;
+  for (let k = 0; k < 4; k++) {
+    for (let i = 0; i < 40; i++, t += 0.05) d.update(t, 0.3, 0.1);
+    for (let i = 0; i < 16; i++, t += 0.05) d.update(t, 0.05, 0.1);     // 0.8 s closure
+  }
+  for (let i = 0; i < 10; i++, t += 0.05) d.update(t, 0.3, 0.1);
+  assert.ok(d.state.longBlinks >= 3, JSON.stringify(d.state));
+  assert.equal(d.state.warning, true);
+});
+
+test("yawns use a personal threshold for a mouth that rests open", () => {
+  const m = new Monitor();
+  const restOpen = { ...open, mar: 0.55 };
+  const s = run(m, 40, () => ({ face: restOpen, pose: forward }));
+  assert.ok(m.drowsy.marThreshold > 0.6);
+  assert.equal(s.drowsy.yawnCount, 0);
+});
+
+test("narrow eyes (EAR 0.17 open) are not treated as closed once learned", () => {
+  const m = new Monitor();
+  const narrow = { ...open, leftEar: 0.17, rightEar: 0.17, blinkLeft: null, blinkRight: null };
+  const s = run(m, 30, () => ({ face: narrow, pose: forward }));
+  assert.equal(s.drowsy.eyesClosed, false);
+  assert.equal(s.level, null);
+});
+
+test("hostile inputs never throw", () => {
+  const m = new Monitor();
+  const bad = [undefined, null, {}, { leftEar: NaN, rightEar: Infinity, mar: -1, leftEyeWidth: 0, rightEyeWidth: -5 },
+    { ...open, mar: "x" }, { ...open, blinkLeft: NaN }];
+  const poses = [null, {}, { yaw: NaN, pitch: 1 }, { yaw: 1e308, pitch: -1e308 }];
+  let t = 0;
+  for (let k = 0; k < 2000; k++, t += 0.05) {
+    const face = bad[k % bad.length] ?? null;
+    const s = m.step(t, t, { face: face && typeof face === "object" && "leftEar" in face ? face : null,
+      pose: poses[k % poses.length], phoneRan: k % 3 === 0, phoneScore: [NaN, 0.9, null, -1][k % 4] });
+    assert.ok(Number.isFinite(s.risk.score), `risk NaN at ${k}`);
+  }
+  // time going backwards / huge jumps
+  for (const tt of [5, 1e9, 3, 1e9 + 0.05]) m.step(tt, tt, { face: open, pose: forward });
+});
+
+test("risk: emergency only through the alarm path; cap is honest", () => {
+  const f = riskFactors({ facePresent: true, missingS: 0, drowsy: { eyesClosed: true, closureS: 10, coverage: 1, perclos: 1, longBlinks: 3, yawns: 3, yawning: true }, dist: null, phone: true });
+  const r = liveRisk(f, null, true);
+  assert.equal(r.score, 85);
+  assert.notEqual(r.level, "emergency");
+  assert.equal(liveRisk(f, "emergency", true).level, "emergency");
+  assert.equal(liveRisk([], null, false).level, "idle");
+});
+
+test("emergency: cancel blocks re-trigger for 60 s; cooldown stops repeat notify", () => {
+  const e = new Emergency();
+  e.update(0, "emergency", "x", false);
+  assert.equal(e.state, "countdown");
+  e.cancel(1);
+  e.update(30, "emergency", "x", false);
+  assert.equal(e.state, "idle");
+  e.update(62, "emergency", "x", false);
+  assert.equal(e.state, "countdown");
+  assert.equal(e.update(78, "emergency", "x", false), "notify");
+  e.allClear();
+  e.update(80, "emergency", "x", false);
+  assert.equal(e.update(96, "emergency", "x", false), "cooldown");
+});
+
+test("long session stays bounded in memory", () => {
+  const m = new Monitor();
+  run(m, 600, (t) => ({ face: (t * 3) % 5 < 0.15 ? shut : open, pose: forward }));
+  assert.ok(m.drowsy.samples.length <= 60 * FPS + 5);
+  assert.ok(m.eyes.ear.left.length <= CONFIG.adaptive.historyS * CONFIG.adaptive.sampleHz);
+  assert.ok(m.timeline.length <= 601);
+});
