@@ -57,6 +57,9 @@ Event types: `PROLONGED_EYE_CLOSURE`, `DROWSINESS_WARNING`, `LOOKING_AWAY`,
 
 ## Live web version (runs in the browser)
 
+**Try it: https://aperta-driver-monitoring.vercel.app** (allow the camera; nothing is uploaded).
+Every push to `main` redeploys it automatically.
+
 [`live/`](live/) is a browser port of the detection, alert, risk and emergency logic.
 MediaPipe runs **inside the visitor's browser** (WebAssembly + GPU), so anyone can use
 their own webcam from a link and no video ever leaves their device. It is a static
