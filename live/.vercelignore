@@ -2,3 +2,5 @@ test
 package.json
 node_modules
 vendor/MEDIAPIPE_README.md
+.env*
+.vercel
