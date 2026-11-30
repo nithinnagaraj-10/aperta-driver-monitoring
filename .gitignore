@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Models are downloaded by scripts/download_models.py (large binaries)
+models/*.task
+models/*.tflite
+models/*.part
+
+# Local data - personal measurements and uploaded videos never go to git
+data/*.db
+data/*.db-*
+data/*.log
+data/uploads/
+data/recordings/
+data/settings.json
+data/incidents/
+data/reports/
+data/emergency_contacts.json
+data/driver_profiles.json
+data/*.tmp
+
+# Secrets for SMS / email alerts
+.env
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

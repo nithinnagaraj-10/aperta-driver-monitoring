@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1120">
+<meta name="description" content="Aperta — driver drowsiness and distraction monitoring. Eyes open. Mind on the road.">
+<title>Aperta — Eyes open. Mind on the road.</title>
+<link rel="icon" type="image/svg+xml" href="/static/brand/favicon.svg">
+<link rel="apple-touch-icon" href="/static/brand/apple-touch-icon.png">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body data-risk="idle">
+<a class="skip" href="#main">Skip to content</a>
+<div class="cabin-light" aria-hidden="true"></div>
+
+<!-- Icon sprite: one stroke style (1.75 px on a 24 grid, round caps) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="brand" viewBox="0 0 64 64"><path d="M6 33C17 13 47 13 58 33M15 45C21 49.5 43 49.5 49 45" fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round"/><path d="M30.6 22.5L33.4 22.5L41.5 47.5L22.5 47.5Z" fill="var(--iris)"/><path d="M32 31V35M32 39V43.5" stroke="var(--night)" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><path d="M3 12.5C6.5 6 17.5 6 21 12.5M7 17c3 1.6 7 1.6 10 0"/><path d="M11.4 9.5h1.2l2.4 7.5H9z"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M3.5 9h17M8 4v5M16 4v5M7.5 13.5h4M7.5 16.5h7"/></symbol>
+  <symbol id="i-insights" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></symbol>
+  <symbol id="i-safety" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M5.9 5.9l3.6 3.6M14.5 14.5l3.6 3.6M18.1 5.9l-3.6 3.6M9.5 14.5l-3.6 3.6"/></symbol>
+  <symbol id="i-lab" viewBox="0 0 24 24"><path d="M9 3.5h6M10 3.5v6L4.8 18.2A1.6 1.6 0 0 0 6.2 20.5h11.6a1.6 1.6 0 0 0 1.4-2.3L14 9.5v-6M7.5 14.5h9"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path class="wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="mute" d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="t-eyes" viewBox="0 0 24 24"><path d="M3 10c4.5 5 13.5 5 18 0M7 14.2l-1.5 2.6M12 15.5v3M17 14.2l1.5 2.6"/></symbol>
+  <symbol id="t-fatigue" viewBox="0 0 24 24"><path d="M5 6h6l-6 7h6M14 12h5l-5 6h5"/></symbol>
+  <symbol id="t-road" viewBox="0 0 24 24"><path d="M9.5 4L5 20M14.5 4L19 20M12 6v2.5M12 11v2.5M12 16v2.5"/></symbol>
+  <symbol id="t-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M10.5 17.5h3"/></symbol>
+  <symbol id="t-face" viewBox="0 0 24 24"><path d="M8 4.5A7.5 7.5 0 0 1 19.5 12M4.5 12a7.5 7.5 0 0 0 11.5 6.3M9 10h.01M15 10h.01M3.5 3.5l17 17"/></symbol>
+  <symbol id="t-camera" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10.5l5-2.5v8l-5-2.5"/></symbol>
+</svg>
+
+<header class="topbar">
+  <a class="brand" href="#" data-tab="drive" aria-label="Aperta — go to Drive">
+    <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#brand"/></svg>
+    <span class="brand-word">aperta</span>
+  </a>
+  <div class="top-status">
+    <div class="session-clock" id="session-clock" hidden><i aria-hidden="true"></i><span>Live</span><b id="elapsed">0:00</b></div>
+    <div class="sim-badge" id="sim-badge" hidden>Simulation <small id="sim-sub"></small></div>
+  </div>
+  <div class="top-tools">
+    <button type="button" class="icon-btn" id="btn-sound" aria-pressed="true" title="Alarm sound in this browser">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sound"/></svg><span>Sound</span></button>
+    <div class="conn" id="conn" title="Connection to the monitoring engine"><i></i><span>Connecting…</span></div>
+  </div>
+</header>
+
+<nav class="rail" aria-label="Sections">
+  <button data-tab="drive" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-drive"/></svg><span>Drive</span></button>
+  <button data-tab="review"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-review"/></svg><span>Review</span></button>
+  <button data-tab="insights"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-insights"/></svg><span>Insights</span></button>
+  <button data-tab="safety"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-safety"/></svg><span>Safety net</span></button>
+  <button data-tab="lab"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lab"/></svg><span>Lab</span></button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>Settings</span></button>
+</nav>
+
+<main id="main" tabindex="-1">
+<!-- ============================================================ DRIVE -->
+<section id="tab-drive" class="tab active" aria-label="Live monitoring">
+  <div class="status-strip">
+    <div class="risk-word">
+      <b id="risk-word">Ready</b>
+      <span id="risk-sub">Start a session to begin monitoring</span>
+      <i class="recov" id="recov" hidden><b id="recov-bar"></b></i>
+    </div>
+    <div class="drive-actions">
+      <button type="button" class="btn" id="btn-calibrate" hidden disabled title="Look straight ahead with eyes open for 4 seconds">Calibrate</button>
+      <button type="button" class="btn quiet-danger" id="btn-stop" hidden>End session</button>
+    </div>
+  </div>
+  <p class="notice" id="notice" role="status" hidden></p>
+  <div class="rest-card" id="rest-card" hidden role="status">
+    <div class="rest-main">
+      <b id="rest-head"></b>
+      <span id="rest-advice"></span>
+      <ul id="rest-reasons"></ul>
+    </div>
+    <div class="rest-acts">
+      <button type="button" class="btn" id="btn-nearby">Find a place to stop</button>
+      <button type="button" class="btn ghost" id="btn-rest-snooze">Not now</button>
+    </div>
+    <div class="rest-places" id="rest-places" hidden></div>
+  </div>
+
+  <div class="cockpit">
+    <!-- left: the score and its explanation -->
+    <aside class="col col-score" aria-label="Safety score">
+      <div class="gauge">
+        <svg viewBox="0 0 200 116" role="img" aria-labelledby="att-label">
+          <path class="g-track" d="M14 98C48 18 152 18 186 98" pathLength="100"/>
+          <path class="g-fill" id="dial-fill" d="M14 98C48 18 152 18 186 98" pathLength="100"/>
+          <g id="dial-ticks"></g>
+        </svg>
+        <div class="gauge-read"><b id="attention">—</b><span id="att-label">Safety score</span></div>
+      </div>
+      <div class="why" aria-live="polite">
+        <h3>Why <small id="why-sum"></small></h3>
+        <ul id="why-list"><li class="empty">Factors that raise the risk appear here.</li></ul>
+      </div>
+      <ul class="health" id="health"></ul>
+    </aside>
+
+    <!-- centre: the road view -->
+    <div class="col col-view">
+      <div class="feed-wrap" id="feed-wrap">
+        <img id="feed" alt="Live camera view with face landmarks">
+        <div class="feed-tags" id="feed-tags"></div>
+        <div class="calib" id="calib" hidden>
+          <span>Calibrating — look at the road, eyes open</span><i><b id="calib-bar"></b></i>
+        </div>
+
+        <form class="start-card" id="session-form" autocomplete="off">
+          <svg class="start-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#brand"/></svg>
+          <h2>Ready when you are</h2>
+          <p>Sit as you would drive, face the camera, and start. Aperta learns your eyes in the first seconds.</p>
+          <div class="start-fields">
+            <label class="fld">Driver<input id="driver" maxlength="60" placeholder="Your name (for your profile)"></label>
+            <label class="fld">Source
+              <select id="source-kind"><option value="camera">Webcam</option><option value="file">Recorded video</option></select>
+            </label>
+            <label class="fld narrow" id="cam-index-wrap">Camera<input id="cam-index" type="number" min="0" max="9" value="0"></label>
+            <label class="fld wide" id="file-wrap" hidden>Video file<input id="video-file" type="file" accept="video/*"></label>
+          </div>
+          <button type="submit" class="btn primary big" id="btn-start">Start monitoring</button>
+        </form>
+
+        <div class="telltales" aria-label="Warning lamps">
+          <span class="lamp" id="lamp-closure" title="Prolonged eye closure"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-eyes"/></svg><span>Eyes</span></span>
+          <span class="lamp" id="lamp-fatigue" title="Fatigue"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-fatigue"/></svg><span>Fatigue</span></span>
+          <span class="lamp" id="lamp-away" title="Looking away"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-road"/></svg><span>Road</span></span>
+          <span class="lamp" id="lamp-phone" title="Phone in view"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-phone"/></svg><span>Phone</span></span>
+          <span class="lamp" id="lamp-face" title="Face not visible"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-face"/></svg><span>Face</span></span>
+          <span class="lamp" id="lamp-camera" title="Camera unavailable"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-camera"/></svg><span>Camera</span></span>
+        </div>
+
+        <div class="alert-banner" id="banner" hidden role="alert">
+          <div class="ab-icon" aria-hidden="true">!</div>
+          <div class="ab-text"><strong id="banner-text"></strong><span id="banner-sub"></span>
+            <span class="listen" id="banner-listen" hidden>Listening — say “I'm OK”</span></div>
+          <button type="button" class="btn light" id="btn-ack">I'm alert</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- right: the driver's state in detail -->
+    <aside class="col col-state" aria-label="Driver state">
+      <div class="instrument eyes-inst">
+        <h3>Eyes <small id="eye-mode">—</small></h3>
+        <div class="eye-meters">
+          <div class="eye-meter"><span>Left</span><i><b id="eye-l"></b><em id="eye-thr-l"></em></i><output id="eye-l-v">—</output></div>
+          <div class="eye-meter"><span>Right</span><i><b id="eye-r"></b><em id="eye-thr-r"></em></i><output id="eye-r-v">—</output></div>
+        </div>
+        <dl class="mini">
+          <div><dt>Closed for</dt><dd id="r-closure">—</dd></div>
+          <div><dt>PERCLOS</dt><dd id="r-perclos">—</dd></div>
+          <div><dt>Blinks/min</dt><dd id="r-blinks">—</dd></div>
+          <div><dt>Long blinks</dt><dd id="r-long">—</dd></div>
+        </dl>
+      </div>
+
+      <div class="instrument trend-inst" id="trend-inst">
+        <h3>Fatigue trend <small id="trend-state">—</small></h3>
+        <div class="trend-row"><b id="trend-score">—</b><span id="trend-eta">Learns your normal blinking in the first 2 minutes</span></div>
+        <i class="trend-bar"><b id="trend-fill"></b><em id="trend-warn"></em></i>
+        <canvas id="whatif" aria-label="Fatigue trend: last 5 minutes measured, next 10 minutes projected"></canvas>
+        <p class="whatif-note" id="whatif-note" hidden></p>
+      </div>
+
+      <div class="instrument">
+        <h3>Attention</h3>
+        <dl class="mini">
+          <div><dt>Head yaw</dt><dd id="r-yaw">—</dd></div>
+          <div><dt>Head pitch</dt><dd id="r-pitch">—</dd></div>
+          <div><dt>Yawns</dt><dd id="r-yawns">—</dd></div>
+          <div><dt>Phone</dt><dd id="r-phone">—</dd></div>
+          <div><dt>Light</dt><dd id="r-light">—</dd></div>
+          <div><dt>Speed</dt><dd id="r-speed">—</dd></div>
+        </dl>
+      </div>
+      <button type="button" class="btn sos" id="btn-sos" title="Notify your emergency contacts now">SOS — alert my contacts</button>
+    </aside>
+  </div>
+
+  <div class="lower">
+    <div class="panel traces">
+      <div class="panel-head"><h2>Last 60 seconds</h2>
+        <ul class="legend"><li class="k-open">Eye openness</li><li class="k-att">Safety score</li><li class="k-yaw">Head turn</li></ul></div>
+      <canvas id="trace" height="170"></canvas>
+    </div>
+    <div class="panel log">
+      <div class="panel-head"><h2>This session</h2><span class="count" id="inc-count"></span></div>
+      <p class="resp-line" id="resp-line" hidden></p>
+      <ol id="event-list" class="events"><li class="empty">Incidents appear here while you drive.</li></ol>
+    </div>
+  </div>
+
+  <details class="panel sys" id="sys-panel">
+    <summary><h2>System &amp; detection reliability</h2><span class="pill" id="rel-pill">—</span></summary>
+    <p class="degraded" id="degraded" hidden></p>
+    <div class="sys-grid">
+      <div class="sys-tiles">
+        <div class="stat"><b id="sys-fps">—</b><span>Frames / s</span></div>
+        <div class="stat"><b id="sys-lat">—</b><span>Latency (p95)</span></div>
+        <div class="stat"><b id="sys-cpu">—</b><span>CPU (this app)</span></div>
+        <div class="stat"><b id="sys-mem">—</b><span>Memory</span></div>
+        <div class="stat"><b id="sys-cam">—</b><span>Camera</span></div>
+      </div>
+      <div><h3>Time per stage <small>ms per frame</small></h3><ul class="bars-mini" id="sys-stages"></ul></div>
+      <div><h3>Reliability <small id="rel-score"></small></h3><ul class="bars-mini" id="sys-rel"></ul></div>
+    </div>
+  </details>
+</section>
+
+<!-- ========================================================= REVIEW -->
+<section id="tab-review" class="tab" aria-label="Session review">
+  <header class="page-head"><h1>Review</h1><p>Every drive, scored and explained — with snapshots, a black box and a PDF report.</p></header>
+  <div class="review">
+    <div class="panel sessions">
+      <div class="panel-head"><h2>Sessions</h2><a class="link" href="/api/export/dataset.zip" download>Export all data</a></div>
+      <ol class="session-list" id="session-rows"><li class="empty">No sessions yet.</li></ol>
+    </div>
+    <div class="session-detail" id="session-detail">
+      <div class="empty-state"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#brand"/></svg><h2>Pick a session</h2><p>Every session gets a risk score, incident snapshots, a timeline and a downloadable PDF report.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================== INSIGHTS -->
+<section id="tab-insights" class="tab" aria-label="Driver insights across sessions">
+  <header class="page-head ins-bar">
+    <div><h1>Insights</h1><p>Patterns across your real drives. Lab simulations are excluded.</p></div>
+    <label class="fld">Driver<select id="ins-driver"><option value="">All drivers</option></select></label>
+    <label class="fld">Period<select id="ins-days"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last year</option><option value="0">All time</option></select></label>
+    <a class="btn" id="ins-csv" href="/api/analytics.csv" download>Download CSV</a>
+  </header>
+  <div class="stats" id="ins-kpis"></div>
+  <div class="ins-grid">
+    <div class="panel"><div class="panel-head"><h2>What stands out</h2></div><ul class="recs" id="ins-text"></ul></div>
+    <div class="panel"><div class="panel-head"><h2>Risk per session</h2><span class="count" id="ins-trend"></span></div><canvas id="ins-risk"></canvas></div>
+    <div class="panel"><div class="panel-head"><h2>Incidents by time of day</h2><span class="count">per driving hour</span></div><canvas id="ins-tod"></canvas></div>
+    <div class="panel"><div class="panel-head"><h2>Recurring problems</h2></div><div id="ins-repeat"></div></div>
+    <div class="panel wide"><div class="panel-head"><h2>How well alerts work</h2></div><div id="ins-alerts"></div></div>
+  </div>
+</section>
+
+<!-- ====================================================== SAFETY NET -->
+<section id="tab-safety" class="tab" aria-label="Emergency safety net">
+  <header class="page-head"><h1>Safety net</h1><p>If you stop responding to alarms, Aperta counts down for <b id="cd-s">15</b> seconds, then alerts these people with your location. Tap “I'm OK” or press Space to cancel.</p></header>
+  <div class="safety">
+    <div class="panel">
+      <div class="panel-head"><h2>Emergency contacts</h2><span class="count" id="contact-count"></span></div>
+      <ul class="contacts" id="contacts"></ul>
+      <form id="contact-form" class="contact-form" autocomplete="off">
+        <input type="hidden" id="c-id">
+        <label class="fld">Name<input id="c-name" required maxlength="60" placeholder="Ravi Kumar"></label>
+        <label class="fld">Relation<input id="c-relation" maxlength="40" placeholder="Brother"></label>
+        <label class="fld">Phone (SMS)<input id="c-phone" type="tel" maxlength="20" placeholder="+91 98765 43210"></label>
+        <label class="fld">Email<input id="c-email" type="email" maxlength="120" placeholder="ravi@example.com"></label>
+        <label class="fld">ntfy topic<input id="c-topic" maxlength="64" placeholder="ravi-aperta-7f3k" pattern="[A-Za-z0-9_-]+"></label>
+        <label class="fld">Telegram chat ID<input id="c-telegram" maxlength="21" placeholder="123456789" pattern="-?[0-9]+" inputmode="numeric"></label>
+        <div class="form-actions">
+          <button class="btn primary" type="submit" id="c-save">Add contact</button>
+          <button class="btn ghost" type="button" id="c-cancel" hidden>Cancel edit</button>
+          <button class="btn" type="button" id="btn-test">Send test alert</button>
+        </div>
+        <p class="form-msg" id="contact-msg" role="status"></p>
+      </form>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-head"><h2>How alerts are delivered</h2></div>
+        <ul class="channels" id="channels"></ul>
+        <p class="fine">ntfy works without an account: the contact installs the free ntfy app and subscribes to their topic. Email and SMS need credentials in a local <code>.env</code> file — see <code>docs/EMERGENCY.md</code>.</p>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Hands-free replies</h2><span class="pill" id="voice-pill">Off</span></div>
+        <p class="fine" id="voice-text"></p>
+        <button class="btn" type="button" id="btn-voice">Turn on hands-free replies</button>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Location</h2><span class="pill" id="loc-pill">Off</span></div>
+        <p class="fine" id="loc-text">Your position is only shared with your contacts during an emergency, and only if you allow it here.</p>
+        <button class="btn" type="button" id="btn-loc">Share location during sessions</button>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Vehicle integration</h2></div>
+        <ul class="caps" id="vehicle-caps"></ul>
+        <p class="fine">Aperta runs on a laptop and is not connected to your vehicle. Hazard lights and controlled slowdown need a manufacturer-certified interface; they are never simulated. See <code>docs/VEHICLE_INTEGRATION.md</code>.</p>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Recent safety activity</h2></div>
+        <ol class="elog" id="elog"><li class="empty">Nothing yet.</li></ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================= LAB -->
+<section id="tab-lab" class="tab" aria-label="Testing and simulation lab">
+  <header class="page-head"><h1>Simulation Lab</h1><p>Run scripted driving situations through the real detection, alert, recovery and emergency logic — no webcam, no driving. Lab runs are labelled <b>Simulation</b>, kept out of your history and analytics, never contact anyone and never change your driver profile.</p></header>
+  <div class="lab-run panel" id="lab-run" hidden></div>
+  <div class="lab-grid" id="lab-grid"></div>
+</section>
+
+<!-- ======================================================== SETTINGS -->
+<section id="tab-settings" class="tab" aria-label="Settings">
+  <header class="page-head"><h1>Settings</h1></header>
+  <div class="set-layout">
+    <nav class="subnav" aria-label="Settings sections">
+      <button data-set="privacy" aria-current="true">Privacy &amp; data</button>
+      <button data-set="profiles">Driver profiles</button>
+      <button data-set="detection">Detection &amp; alerts</button>
+      <button data-set="about">About Aperta</button>
+    </nav>
+    <div class="set-body">
+      <div class="set-pane active" data-pane="privacy">
+        <div class="panel privacy-panel">
+          <div class="panel-head"><h2>Privacy &amp; your data</h2><span class="pill ok" id="priv-local">Local only</span></div>
+          <div class="priv-grid">
+            <div><dl class="mini" id="priv-counts"></dl></div>
+            <div><p class="fine">Data leaves this computer only for:</p><ul class="recs" id="priv-leaves"></ul></div>
+            <div class="priv-acts">
+              <label class="fld">Keep sessions for (days, 0 = forever)<input id="priv-days" type="number" min="0" max="3650"></label>
+              <button type="button" class="btn" id="priv-save">Save &amp; apply retention</button>
+              <button type="button" class="btn" id="priv-sim">Delete Lab sessions</button>
+              <button type="button" class="btn quiet-danger" id="priv-all">Delete my data…</button>
+              <p class="form-msg" id="priv-msg" role="status"></p>
+            </div>
+          </div>
+          <form class="priv-delete" id="priv-form" hidden>
+            <b>Choose what to delete permanently</b>
+            <label><input type="checkbox" id="pd-sessions" checked> Sessions, measurements, incidents, snapshots and clips</label>
+            <label><input type="checkbox" id="pd-profiles" checked> Driver profiles</label>
+            <label><input type="checkbox" id="pd-contacts"> Emergency contacts</label>
+            <label><input type="checkbox" id="pd-uploads" checked> Uploaded test videos</label>
+            <label class="fld">Type DELETE to confirm<input id="pd-confirm" autocomplete="off"></label>
+            <div class="form-actions"><button class="btn quiet-danger" type="submit">Delete permanently</button><button class="btn ghost" type="button" id="pd-cancel">Cancel</button></div>
+          </form>
+        </div>
+      </div>
+      <div class="set-pane" data-pane="profiles">
+        <div class="panel profiles-panel">
+          <div class="panel-head"><h2>Driver profiles</h2><span class="count" id="profile-count"></span></div>
+          <p class="fine">Aperta remembers each named driver's eye levels, head position, resting mouth and normal blinking, so the next session starts tuned to them. Numbers only — no images.</p>
+          <ul class="profiles" id="profiles"></ul>
+        </div>
+      </div>
+      <div class="set-pane" data-pane="detection">
+        <form id="settings-form" class="settings"></form>
+        <div class="settings-actions">
+          <button type="button" class="btn primary" id="btn-save-settings">Save settings</button>
+          <span id="settings-msg" role="status"></span>
+        </div>
+      </div>
+      <div class="set-pane prose" data-pane="about">
+        <img class="about-logo" src="/static/brand/logo-on-dark.svg" alt="Aperta" width="220" height="69">
+        <p class="tagline">Eyes open. Mind on the road.</p>
+        <p><b>Aperta</b> is Latin and Italian for <i>open</i>. It watches for the moment eyes start to close or drift from the road — and, like its name, it is open about how it decides: every score is explained, everything runs on this computer.</p>
+        <h2>What it watches for</h2>
+        <p>Eyes closing for too long, frequent long blinks and yawns, the head turned away from the road, a phone in view, or the face leaving the picture — plus the slower drift of fatigue, predicted from your own normal blinking pattern.</p>
+        <h2>It learns your eyes</h2>
+        <p>Eyes differ: narrow, wide, hooded, behind glasses. Instead of one fixed threshold, Aperta learns each eye's normal open and blink level in the first seconds, corrects for looking down, weights the eye the camera sees best and boosts contrast in low light. Profiles remember this between drives.</p>
+        <h2>Alerts escalate — and back off</h2>
+        <ul>
+          <li><b>Advisory</b> — early fatigue: one soft chime and a spoken suggestion.</li>
+          <li><b>Warning</b> — looking away or a phone: a repeating two-tone.</li>
+          <li><b>Critical</b> — eyes closed or sustained distraction: fast pulses that grow louder.</li>
+          <li><b>Emergency</b> — eyes closed 4 s or no response: a siren and a countdown before your contacts are alerted.</li>
+        </ul>
+        <h2>Limits you should know</h2>
+        <p>A research prototype, not a certified vehicle safety system. Camera indicators cannot diagnose fatigue; checking a mirror can look like looking away; a phone in view may belong to a passenger. Test with recordings, the Lab or while parked. Never drive tired to test it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ======================================================= EMERGENCY -->
+<div class="em-overlay" id="emergency" hidden role="alertdialog" aria-modal="true" aria-labelledby="em-title" aria-describedby="em-text">
+  <div class="em-card">
+    <svg class="em-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="t"/><circle cx="60" cy="60" r="52" class="f" id="em-ring" pathLength="100"/></svg>
+    <b class="em-count" id="em-count">15</b>
+    <h2 id="em-title">Are you OK?</h2>
+    <p id="em-text">You haven't responded. Your emergency contacts will be alerted when the countdown ends.</p>
+    <button type="button" class="btn ok-btn" id="em-ok">I'm OK</button>
+    <p class="em-fine">Or press Space. Pull over somewhere safe and rest.</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<template id="tpl-event">
+  <li><i class="sev"></i><div><b class="et"></b><span class="meta"></span></div><span class="dur"></span></li>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

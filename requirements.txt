@@ -1,0 +1,12 @@
+# Python 3.10 - 3.12 recommended (widest MediaPipe wheel support).
+# MediaPipe installs opencv-contrib-python itself - do NOT also install
+# opencv-python, the two packages conflict.
+mediapipe>=0.10.18,<0.11
+numpy>=1.24
+flask>=3.0,<4
+# PDF session reports (the rest of the app works without them)
+reportlab>=4.0
+matplotlib>=3.7
+
+# development / testing
+pytest>=8.0
