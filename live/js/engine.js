@@ -2,7 +2,7 @@
 // Input per frame: { face: measurement|null, pose: {yaw,pitch}|null, phoneRan, phoneScore }.
 import {
   AdaptiveEyes, Alerts, CONFIG, Drowsiness, Emergency, LookingAway, MouthBaseline, PhoneConfirm,
-  incidentRisk, liveRisk, riskFactors,
+  incidentRisk, liveRisk, riskFactors, SteadyRisk,
 } from "./core.js";
 
 const PERSON_MIN = 0.4;   // object-detector score that counts as someone in the seat
@@ -17,12 +17,13 @@ export class Monitor {
     this.phone = new PhoneConfirm(cfg);
     this.alerts = new Alerts(cfg);
     this.emergency = new Emergency(cfg);
+    this.steady = new SteadyRisk();
     this.reset();
   }
 
   reset() {
     this.eyes.reset(); this.drowsy.reset(); this.looking.reset(); this.phone.reset();
-    this.alerts.reset(); this.emergency.reset();
+    this.alerts.reset(); this.emergency.reset(); if (this.steady) this.steady.reset();
     this.mouth = new MouthBaseline();
     this.missingSince = null;
     this.lastTurn = { t: -Infinity, turned: false };   // head pose just before the face was lost
@@ -118,7 +119,7 @@ export class Monitor {
     const emergencyEvent = this.emergency.update(t, level, current ? current.type : "", attentive);
 
     const factors = riskFactors({ facePresent: !!face, missingS, drowsy, dist, phone: ph.active, trend: input.trend, presence });
-    const risk = liveRisk(factors, level, true, !!input.recovering);
+    const risk = this.steady.update(t, liveRisk(factors, level, true, !!input.recovering), level);
 
     if (t - this.lastSampleT >= 1) {
       this.lastSampleT = t;

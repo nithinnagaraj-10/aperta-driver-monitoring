@@ -287,3 +287,34 @@ test("without a person detector, a head turn just before the face vanished count
   const still = presenceRun({ person: undefined, turnFirst: false });
   assert.ok(still.has("FACE_NOT_VISIBLE") && !still.has("LOOKING_AWAY"));
 });
+
+// ---- the safety score: blinks don't move it, risk shows at once, recovery is gradual and explained
+import { Monitor as M3 } from "../js/engine.js";
+import { CONFIG as C3 } from "../js/core.js";
+function scoreRun(script, seconds = 40) {
+  const m = new M3(C3), fps = 20, out = [];
+  for (let i = 0; i < seconds * fps; i++) {
+    const t = i / fps, sc = script(t);
+    const face = { leftEar: sc.ear, rightEar: sc.ear, mar: 0.05, leftEyeWidth: 40, rightEyeWidth: 40, blinkLeft: null, blinkRight: null };
+    const s = m.step(t, t * 1000, { face, pose: { yaw: sc.yaw || 0, pitch: 0 }, phoneRan: i % 3 === 0, phoneScore: 0 });
+    out.push({ t, safety: s.risk.safety, level: s.risk.level, sum: s.risk.factors.reduce((a, f) => a + f.points, 0), score: s.risk.score });
+  }
+  return out;
+}
+test("ordinary blinks leave the safety score at 100", () => {
+  const r = scoreRun((t) => ({ ear: t % 3 < 0.15 ? 0.05 : 0.3 }), 30).filter((x) => x.t > 12);
+  assert.ok(r.every((x) => x.safety === 100), `min ${Math.min(...r.map((x) => x.safety))}`);
+});
+test("after a look-away the score climbs back gradually, and Why adds up to it", () => {
+  const r = scoreRun((t) => ({ ear: 0.3, yaw: t > 12 && t < 18 ? 45 : 0 }), 40);
+  const low = Math.min(...r.map((x) => x.safety));
+  assert.ok(low <= 60, `dropped to ${low}`);
+  const after = r.filter((x) => x.t > 19 && x.t < 21);
+  assert.ok(after.some((x) => x.safety < 100 && x.safety > low), "recovers gradually, not instantly");
+  assert.equal(r[r.length - 1].safety, 100, "back to 100 after steady driving");
+  for (const x of r) assert.ok(Math.abs(x.sum - x.score) < 1.01 || x.score >= 85, `factors ${x.sum} vs score ${x.score} at ${x.t}`);
+  for (const x of r) {
+    const want = x.score >= 75 ? "danger" : x.score >= 50 ? "warning" : x.score >= 25 ? "caution" : "safe";
+    if (x.level !== "emergency") assert.equal(x.level, want, `level ${x.level} for score ${x.score}`);
+  }
+});

@@ -500,6 +500,9 @@ export class Alerts {
 
 // -------------------------------------------------------------------- risk
 const ALERT_FLOOR = { advisory: 30, system: 30, warning: 55, critical: 80, emergency: 100 };
+const BLINK_S = 0.4;          // closures shorter than this are ordinary blinks and add no risk
+export const RISK_RECOVERY_PER_S = 5;   // how fast the score climbs back after a risk ends (points per second)
+const levelFor = (score, alertLevel) => (alertLevel === "emergency" ? "emergency" : score >= 75 ? "danger" : score >= 50 ? "warning" : score >= 25 ? "caution" : "safe");
 
 export function riskFactors({ facePresent, missingS, drowsy, dist, phone, trend = null, presence = null }) {
   const out = [];
@@ -510,7 +513,7 @@ export function riskFactors({ facePresent, missingS, drowsy, dist, phone, trend 
     return out;
   }
   if (drowsy) {
-    if (drowsy.eyesClosed) add("eyes_closed", "Eyes closed", Math.min(70, 40 * drowsy.closureS), `Eyes closed for ${drowsy.closureS.toFixed(1)} s`);
+    if (drowsy.eyesClosed && drowsy.closureS > BLINK_S) add("eyes_closed", "Eyes closed", Math.min(70, 40 * (drowsy.closureS - BLINK_S) + 8), `Eyes closed for ${drowsy.closureS.toFixed(1)} s`);
     if (drowsy.coverage >= 0.5) add("perclos", "Eye closure over the last minute", 30 * clamp((drowsy.perclos - 0.08) / 0.12, 0, 1),
       `Eyes closed ${(100 * drowsy.perclos).toFixed(0)}% of the last minute (normal < 8%)`);
     add("long_blinks", "Long blinks", 5 * Math.min(3, drowsy.longBlinks), `${drowsy.longBlinks} slow blink(s) in the last minute`);
@@ -537,8 +540,32 @@ export function liveRisk(factors, alertLevel, running, recovering = false) {
   if (total > score) f.push({ key: "cap", label: "Capped (emergency needs an alarm)", detail: "", points: score - total });
   const floor = ALERT_FLOOR[alertLevel] || 0;
   if (floor > score) { f.push({ key: "alarm", label: "Active alarm", detail: `A ${alertLevel} alert is in progress`, points: floor - score }); score = floor; }
-  const level = alertLevel === "emergency" ? "emergency" : score >= 75 ? "danger" : score >= 50 ? "warning" : score >= 25 || recovering ? "caution" : "safe";
-  return { score, level, safety: Math.round(100 - score), factors: f };
+  // The colour always matches the number: the level comes from the score alone
+  // (recovery has its own indicator and does not tint the gauge).
+  return { score, level: levelFor(score, alertLevel), safety: Math.round(100 - score), factors: f };
+}
+
+/**
+ * Steady display score. Risk shows up immediately, but once it ends the score
+ * climbs back at RISK_RECOVERY_PER_S instead of snapping to 100, so it reflects
+ * what just happened rather than the current frame. The fading part is listed
+ * as its own factor, so the points in "Why" always add up to the score shown.
+ */
+export class SteadyRisk {
+  constructor() { this.shown = null; this.lastT = null; }
+  reset() { this.shown = null; this.lastT = null; }
+  update(t, risk, alertLevel) {
+    if (risk.level === "idle") { this.reset(); return risk; }
+    const dt = this.lastT === null ? 0 : clamp(t - this.lastT, 0, 1);
+    this.lastT = t;
+    const shown = this.shown === null || risk.score >= this.shown ? risk.score : Math.max(risk.score, this.shown - RISK_RECOVERY_PER_S * dt);
+    this.shown = shown;
+    const fading = shown - risk.score;
+    const factors = fading >= 0.5
+      ? [...risk.factors, { key: "fading", label: "Recent risk, fading", detail: "Returns to normal after a few seconds of steady driving", points: Math.round(fading * 10) / 10 }]
+      : risk.factors;
+    return { score: shown, level: levelFor(shown, alertLevel), safety: Math.round(100 - shown), factors };
+  }
 }
 
 const INCIDENT_BASE = { FATIGUE_PREDICTED: [28, 0.05], PROLONGED_EYE_CLOSURE: [65, 8], PHONE_DETECTED: [45, 3], LOOKING_AWAY: [38, 4], DROWSINESS_WARNING: [40, 0.3], FACE_NOT_VISIBLE: [25, 2] };
