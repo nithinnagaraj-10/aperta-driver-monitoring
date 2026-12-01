@@ -434,12 +434,19 @@ canvas { width: 100%; display: block; }
 .safety { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 /* Desktop: the page title and contacts stay put; only the right column scrolls. */
 @media (min-width: 1001px) {
-  #tab-safety.active { display: flex; flex-direction: column; height: calc(100dvh - var(--top) - 20px - 48px); }
+  #tab-safety.active { display: flex; flex-direction: column; height: calc(100vh - var(--top) - 20px - 48px); height: calc(100dvh - var(--top) - 20px - 48px); }
   #tab-safety .safety { flex: 1; min-height: 0; }
   .safety > .panel:first-child { max-height: 100%; overflow-y: auto; }
   .safety .side { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--deck-3) transparent; }
   /* Settings and Review work the same way: heading and left column fixed, right side scrolls. */
-  #tab-settings.active, #tab-review.active { display: flex; flex-direction: column; height: calc(100dvh - var(--top) - 20px - 48px); }
+  #tab-settings.active, #tab-review.active { display: flex; flex-direction: column; height: calc(100vh - var(--top) - 20px - 48px); height: calc(100dvh - var(--top) - 20px - 48px); }
+  /* These pages never scroll as a whole: only their right-hand column does. */
+  html.fixed-page, html.fixed-page body { overflow: hidden; height: 100%; }
+  #tab-settings .set-layout { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  #tab-review .review { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .safety { grid-template-rows: minmax(0, 1fr); }
+  #tab-settings .subnav { align-self: start; }
+  #tab-review .sessions, .safety > .panel:first-child { align-self: start; }
   #tab-settings .set-layout, #tab-review .review { flex: 1; min-height: 0; }
   #tab-settings .subnav { position: static; }
   #tab-review .sessions { position: static; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--deck-3) transparent; }

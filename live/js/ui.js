@@ -94,6 +94,9 @@ function toast(msg, ms = 3200) {
 /* ================================================================ tabs */
 $$("[data-tab]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); showTab(b.dataset.tab); }));
 function showTab(name) {
+  // Safety net, Review and Settings keep their heading and left column fixed on desktop.
+  document.documentElement.classList.toggle("fixed-page", ["safety", "review", "settings"].includes(name) && innerWidth > 1000);
+  window.scrollTo(0, 0);
   $$(".rail [data-tab]").forEach((b) => (b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   window.scrollTo({ top: 0 });
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
@@ -1465,3 +1468,8 @@ for (const [l, r] of [[".safety > .panel", ".safety .side"], ["#tab-settings .su
     side.scrollBy({ top: e.deltaY }); e.preventDefault();
   }, { passive: false });
 }
+
+addEventListener("resize", () => {
+  const cur = $(".tab.active");
+  document.documentElement.classList.toggle("fixed-page", !!cur && ["tab-safety", "tab-review", "tab-settings"].includes(cur.id) && innerWidth > 1000);
+});
