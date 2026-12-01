@@ -1012,7 +1012,7 @@ function clipPlayer(clip, title) {
     <p class="fine">Frames ${clip.frames} at ${clip.fps} fps · 0 s marks the moment the incident was detected.</p></div>`;
   $("b", lb).textContent = title;
   const img = $("img", lb), range = $("input", lb), out = $("output", lb), pbtn = $("[data-a=p]", lb);
-  const urls = Array.from({ length: clip.frames }, (_, i) => `${clip.url}/${i}.jpg`);
+  const urls = clip.urls || Array.from({ length: clip.frames }, (_, i) => `${clip.url}/${i}.jpg`);
   urls.forEach((u) => { const im = new Image(); im.src = u; });           // preload
   let i = 0, playing = true;
   const show = () => { img.src = urls[i]; range.value = i; const t = clip.times[i] ?? 0; out.textContent = `${t >= 0 ? "+" : ""}${t.toFixed(1)} s`; out.className = t >= 0 ? "after" : ""; };

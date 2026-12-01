@@ -196,6 +196,7 @@ function begin({ driver, live, source, stream = null, fileUrl = null, kind, scen
     lat: [], stages: { read: 0, face: 0, pose: 0, eyes: 0, phone: 0, decide: 0, overlay: 0 }, lastFrameT: performance.now(),
     luma: 120, contrast: 40, lumaT: 0, faceHist: [], poseHist: [],
     events: new Map(), snapshots: [], responses: [], recoveries: [], timeline: [], lastSampleT: -1,
+    clips: [], pendingClips: [], ring: [], clipT: -1,
     calibration: { active: false, progress: 0, message: "", baseline: null }, poseBaseline,
     profile: prof ? { sessions: prof.sessions || 0 } : null, emergency: { dispatching: false, results: [], message: "", reason: "" },
     recovery: { active: false, kind: "", required_s: 0, progress_s: 0, resets: 0, recovered: 0, last_reset_reason: "", startT: 0 },
@@ -217,6 +218,8 @@ async function stopSession(reason = "stopped by user") {
   s.monitor.finish(t, Date.now());
   for (const inc of s.monitor.incidents) syncEvent(s, inc);
   for (const r of s.responses) if (r.outcome === "pending") r.outcome = "unresolved";
+  for (const p of s.pendingClips) finishClip(s, p);      // session ended mid-clip: keep what we have
+  s.pendingClips = [];
   if (s.stream) s.stream.getTracks().forEach((tr) => tr.stop());
   if (s.fileUrl) URL.revokeObjectURL(s.fileUrl);
   const v = camVideo(); v.pause(); v.srcObject = null; v.removeAttribute("src");
@@ -237,7 +240,7 @@ function sessionRecord(s, reason) {
     id: s.id, driver_label: s.kind === "lab" ? `Lab: ${s.scenario.title}` : s.driver, source: s.kind === "lab" ? `lab:${s.scenario.key}` : s.source,
     simulated: s.kind === "lab" ? 1 : 0, live: s.live, started_at: s.startedAt, ended_at: ended, duration_s: round(ended - s.startedAt, 1),
     status: "completed", notes: reason, frames_processed: s.frames, avg_fps: round(s.frames / Math.max(1, ended - s.startedAt), 2),
-    calibration: s.calibration.baseline, events, timeline: s.timeline, snapshots: s.snapshots, responses: s.responses, recoveries: s.recoveries,
+    calibration: s.calibration.baseline, events, timeline: s.timeline, snapshots: s.snapshots, responses: s.responses, recoveries: s.recoveries, clips: s.clips,
     lab: s.kind === "lab" ? { key: s.scenario.key, speed: s.speed, countdownSeen: !!s.countdownSeen, levelsSeen: [...(s.levelsSeen || [])] } : null,
   };
   const a = analyseSession(rec);
@@ -321,8 +324,43 @@ function step(s, t, a, analyseMs, source) {
   s.stages.pose = ema(s.stages.pose, 0.05); s.stages.eyes = ema(s.stages.eyes, (d1 - d0) * 0.4); s.stages.decide = ema(s.stages.decide, (d1 - d0) * 0.6);
   s.stages.overlay = ema(s.stages.overlay, o1 - o0);
   s.lat.push(analyseMs + (d1 - d0) + (o1 - o0)); if (s.lat.length > 120) s.lat.shift();
+  captureClipFrame(s, t);
   s.lastStatus = st;
   push();
+}
+
+// ----- black-box clips: a rolling buffer of small JPEG frames; each incident keeps
+// CLIP.pre seconds before and CLIP.post seconds after the moment it was detected.
+const CLIP = { fps: 5, pre: 5, post: 4, width: 360, quality: 0.6, max: 15 };
+function captureClipFrame(s, t) {
+  if (!settings.incidents.capture_snapshots || t - s.clipT < 1 / CLIP.fps) return;
+  const src = feedCanvas();
+  if (!src || !src.width) return;
+  s.clipT = t;
+  let url;
+  try {
+    const c = captureClipFrame.c || (captureClipFrame.c = document.createElement("canvas"));
+    const h = Math.round((src.height / src.width) * CLIP.width) || 270;
+    if (c.width !== CLIP.width || c.height !== h) { c.width = CLIP.width; c.height = h; }
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+    url = c.toDataURL("image/jpeg", CLIP.quality);
+  } catch { return; }
+  s.ring.push([t, url]);
+  while (s.ring.length && t - s.ring[0][0] > CLIP.pre) s.ring.shift();
+  for (const p of s.pendingClips) { p.frames.push([t, url]); }
+  const done = s.pendingClips.filter((p) => t - p.t0 >= CLIP.post);
+  for (const p of done) finishClip(s, p);
+  s.pendingClips = s.pendingClips.filter((p) => t - p.t0 < CLIP.post);
+}
+function startClip(s, ev, t) {
+  if (!settings.incidents.capture_snapshots || s.clips.length + s.pendingClips.length >= CLIP.max) return;
+  s.pendingClips.push({ event_id: ev.id, event_type: ev.event_type, t0: t, frames: [...s.ring] });
+}
+function finishClip(s, p) {
+  if (p.frames.length < 3) return;
+  const id = s.id * 1000 + s.clips.length + 1;
+  s.clips.push({ id, session_id: s.id, event_id: p.event_id, event_type: p.event_type, fps: CLIP.fps, frames: p.frames.length,
+    times: p.frames.map(([ft]) => round(ft - p.t0, 1)), urls: p.frames.map(([, u]) => u) });
 }
 const ema = (old, v) => (finite(old) && old > 0 ? old * 0.85 + v * 0.15 : v);
 
@@ -372,6 +410,7 @@ function handleTransitions(s, st, t) {
     if (!inc) continue;
     const ev = syncEvent(s, inc);
     if (tr.kind === "started" || tr.kind === "escalated" || tr.kind === "emergency") snapshot(s, ev, tr.kind === "emergency" ? "emergency" : tr.kind, tr.level);
+    if (tr.kind === "started") startClip(s, ev, t);
     if (tr.kind === "started" && tr.type !== "FACE_NOT_VISIBLE") {
       const prev = [...s.responses].reverse().find((r) => r.event_type === tr.type && r.endT !== null);
       s.responses.push({ id: ev.id, event_id: ev.id, session_id: s.id, event_type: tr.type, started_at: ev.started_at, startT: t, endT: null,
@@ -494,18 +533,26 @@ function updateTrend(s, st, t) {
 
 // rest recommendation (rest.py, simplified)
 function updateRest(s, st, t) {
-  const R = s.rest, driveMin = t / 60;
+  const R = s.rest, driveMin = t / 60, cfg = settings.prediction;
+  // Only advise rest on evidence that lasts: a fatigue warning held for 30 s, or
+  // fatigue warnings that keep coming back - not one brief blip.
+  if (st.drowsy.warning) { if (R.warnSince == null) R.warnSince = t; } else R.warnSince = null;
+  const sustained = R.warnSince != null && t - R.warnSince >= 30;
+  const wall = Date.now();
+  const repeated = s.monitor.incidents.filter((i) => i.type === "DROWSINESS_WARNING" && wall - i.start <= 15 * 60000).length >= 2;
+  const tr = s.trend.state;
   let tier = "none"; const reasons = [];
-  if (st.level === "emergency" || (s.monitor.drowsy.longBlinkCount >= 6 && st.drowsy.warning)) { tier = "urgent"; reasons.push(st.level === "emergency" ? "You stopped responding to alarms" : "Repeated slow blinks with fatigue signs"); }
-  else if (st.drowsy.warning || driveMin >= 120 || (s.trend.state.ready && s.trend.state.score >= 70)) {
+  if (st.level === "emergency" || (st.drowsy.longBlinks >= 6 && sustained)) { tier = "urgent"; reasons.push(st.level === "emergency" ? "You stopped responding to alarms" : "Many slow blinks in the last minute"); }
+  else if (sustained || repeated || driveMin >= 120 || (tr.ready && tr.score >= cfg.drowsy_score)) {
     tier = "recommend";
-    if (st.drowsy.warning) reasons.push("Fatigue signs in the last minute");
+    if (sustained) reasons.push("Fatigue signs for more than 30 seconds");
+    else if (repeated) reasons.push("Fatigue signs keep coming back");
     if (driveMin >= 120) reasons.push(`Driving for ${Math.round(driveMin)} minutes`);
-    if (s.trend.state.score >= 70) reasons.push("Fatigue trend at drowsy level");
-  } else if (driveMin >= 90 || s.trend.state.state === "rising") {
+    if (tr.ready && tr.score >= cfg.drowsy_score) reasons.push("Fatigue trend at drowsy level");
+  } else if (driveMin >= 90 || (tr.state === "rising" && tr.score >= cfg.warn_score)) {
     tier = "suggest";
     if (driveMin >= 90) reasons.push(`Driving for ${Math.round(driveMin)} minutes`);
-    if (s.trend.state.state === "rising") reasons.push("Fatigue trend is rising");
+    if (tr.state === "rising" && tr.score >= cfg.warn_score) reasons.push("Fatigue trend is rising");
   }
   const hour = new Date().getHours();
   if (tier !== "none" && (hour >= 0 && hour < 6)) reasons.push("Night-time driving (body clock low)");
@@ -823,7 +870,7 @@ const routes = [
     else if (sid) { const r = await db.getSession(sid); evs = r ? r.events : []; }
     return evs.sort((a, c) => c.started_at - a.started_at).slice(0, limit);
   }],
-  ["GET", /^\/api\/sessions$/, async () => (await sessionsList()).map(({ events, timeline, snapshots, responses, recoveries, ...r }) => r)],
+  ["GET", /^\/api\/sessions$/, async () => (await sessionsList()).map(({ events, timeline, snapshots, responses, recoveries, clips, ...r }) => r)],
   ["GET", /^\/api\/sessions\/(\d+)$/, async (m) => { const r = await getSession(m[1]); return { session: r, events: r.events }; }],
   ["DELETE", /^\/api\/sessions\/(\d+)$/, async (m) => { await getSession(m[1]); await db.deleteSession(Number(m[1])); return { ok: true }; }],
   ["GET", /^\/api\/sessions\/(\d+)\/review$/, async (m) => review(await getSession(m[1]))],
@@ -942,14 +989,15 @@ function channels() {
 async function privacyOverview() {
   const all = await sessionsList();
   const bytes = new Blob([JSON.stringify(all)]).size;
-  const media = all.reduce((x, r) => x + r.snapshots.reduce((y, sn) => y + (sn.url ? sn.url.length * 0.75 : 0), 0), 0);
+  const media = all.reduce((x, r) => x + r.snapshots.reduce((y, sn) => y + (sn.url ? sn.url.length * 0.75 : 0), 0)
+    + (r.clips || []).reduce((y, c) => y + c.urls.reduce((z, u) => z + u.length * 0.75, 0), 0), 0);
   return {
     local_only: true, host: "this browser", retention_days: settings.privacy.retention_days,
     counts: { sessions: all.filter((r) => !r.simulated).length, simulated_sessions: all.filter((r) => r.simulated).length, incidents: all.reduce((x, r) => x + r.events.length, 0),
-      snapshots: all.reduce((x, r) => x + r.snapshots.length, 0), clips: 0, measurements: all.reduce((x, r) => x + r.timeline.length, 0),
+      snapshots: all.reduce((x, r) => x + r.snapshots.length, 0), clips: all.reduce((x, r) => x + (r.clips || []).length, 0), measurements: all.reduce((x, r) => x + r.timeline.length, 0),
       profiles: Object.keys(profiles()).length, contacts: contacts().length },
     bytes: { database: Math.round(bytes - media), media: Math.round(media), uploads: [...uploads.values()].reduce((x, f) => x + f.size, 0) },
-    capture: { snapshots: settings.incidents.capture_snapshots, clips: false, raw_frames: false },
+    capture: { snapshots: settings.incidents.capture_snapshots, clips: settings.incidents.capture_snapshots, raw_frames: false },
     leaves_computer: ["Emergency and test alerts to your own contacts' ntfy topics (with location only if you share it)",
       "Hands-free replies (if turned on): audio processed by your browser's speech service",
       "Nothing else: video, images and measurements stay in this browser"],
@@ -972,7 +1020,7 @@ function review(rec) {
     avg_latency_ms: avg("latency_ms"), avg_brightness: avg("brightness"), avg_reliability: avg("reliability"),
     face_visible_ratio: tl.length ? tl.filter((p) => p.face_present).length / tl.length : null, max_fatigue: tl.length ? Math.max(...tl.map((p) => p.fatigue_index || 0)) : null,
     min_attention: tl.length ? Math.min(...tl.map((p) => p.attention ?? 100)) : null };
-  const { events, timeline, snapshots, responses, recoveries, ...session } = rec;
+  const { events, timeline, snapshots, responses, recoveries, clips, ...session } = rec;
   return {
     summary: { session, duration_s: rec.duration_s, metrics, total_events: events.length, snapshot_count: snapshots.length,
       events_by_type: Object.entries(analysis.by_type).map(([event_type, count]) => ({ event_type, count })) },
@@ -984,8 +1032,9 @@ function blackbox(rec) {
   const items = [{ t: rec.started_at, kind: "session", title: "Session started", detail: rec.driver_label }];
   for (const e of rec.events) {
     const sn = rec.snapshots.find((x) => x.event_id === e.id);
+    const clip = (rec.clips || []).find((x) => x.event_id === e.id);
     items.push({ t: e.started_at, kind: "incident", title: LABELS[e.event_type] || e.event_type, severity: e.risk_level, event_type: e.event_type,
-      evidence: e.evidence, duration_s: e.duration_s, snapshot_url: sn ? sn.url : null, snapshot_id: sn ? sn.id : null });
+      evidence: e.evidence, duration_s: e.duration_s, snapshot_url: sn ? sn.url : null, snapshot_id: sn ? sn.id : null, clip_id: clip ? clip.id : null });
     if (e.peak_level === "emergency") items.push({ t: e.started_at + Math.min(e.duration_s, settings.alerts.emergency_closure_s), kind: "emergency", title: "Emergency level reached", detail: "\"Are you OK?\" countdown" });
     if (e.ended_at) items.push({ t: e.ended_at, kind: "cleared", title: `${LABELS[e.event_type] || e.event_type} cleared`, detail: `after ${Math.round(e.duration_s * 10) / 10} s` });
   }
@@ -995,7 +1044,7 @@ function blackbox(rec) {
   }
   for (const r of rec.recoveries) items.push({ t: rec.started_at + r.start + r.duration_s, kind: "recovered", title: "Back to normal", detail: `recovery took ${r.duration_s} s` });
   items.push({ t: rec.ended_at, kind: "session", title: "Session ended", detail: rec.notes });
-  return { timeline: items.sort((a, b) => a.t - b.t), clips: [] };
+  return { timeline: items.sort((a, b) => a.t - b.t), clips: rec.clips || [] };
 }
 
 // ----- downloads (links in the dashboard point at /api/... paths)
@@ -1039,7 +1088,7 @@ async function download(path) {
     for (const r of recs) {
       const base = `sessions/session_${r.id}`;
       files.push({ name: `${base}/metrics.csv`, data: metricsCsv(r) }, { name: `${base}/events.csv`, data: eventsCsv(r.events) },
-        { name: `${base}/session.json`, data: JSON.stringify({ ...r, snapshots: r.snapshots.map(({ url, ...x }) => x) }, null, 2) });
+        { name: `${base}/session.json`, data: JSON.stringify({ ...r, snapshots: r.snapshots.map(({ url, ...x }) => x), clips: (r.clips || []).map(({ urls, ...x }) => x) }, null, 2) });
       for (const sn of r.snapshots) if (sn.url && sn.url.startsWith("data:image/jpeg;base64,")) files.push({ name: `${base}/snapshots/${sn.id}_${sn.kind}.jpg`, data: Uint8Array.from(atob(sn.url.split(",")[1]), (ch) => ch.charCodeAt(0)) });
     }
     return save(sid ? `aperta_session_${sid}_dataset.zip` : "aperta_dataset.zip", zipFiles(files), "application/zip");

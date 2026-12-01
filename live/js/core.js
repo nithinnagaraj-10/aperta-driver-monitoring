@@ -201,6 +201,8 @@ export class MouthBaseline {
 }
 
 // ------------------------------------------------------------ drowsiness
+const PERCLOS_DEPTH = 0.6;   // PERCLOS: openness below 60% of the blink threshold (~70%+ closed)
+const REOPEN_S = 0.25;       // half-open this long ends a closure even if not fully re-opened
 export class Drowsiness {
   constructor(cfg = CONFIG) { this.c = cfg.drowsy; this.grace = cfg.face.lostGraceS; this.reset(); }
   reset() {
@@ -208,6 +210,7 @@ export class Drowsiness {
       lastT: null, closed: false, closureStart: null, prolonged: false, samples: [], blinks: [], yawns: [],
       yawnStart: null, yawning: false, missingSince: null, warning: false, clearSince: null, firstT: null,
       blinkCount: 0, longBlinkCount: 0, yawnCount: 0, marThreshold: null,
+      deep: false, lastBelowT: null, aboveSince: null, frameDt: 0,
     });
     this.state = this.build(0, false);
   }
@@ -225,14 +228,26 @@ export class Drowsiness {
       return (this.state = this.build(t, false, closedThr, openThr));
     }
     this.missingSince = null;
+    // PERCLOS counts only time the eyes are mostly shut (well below the blink
+    // threshold), measured per frame - not the hysteresis "closed" state, which
+    // also covers the half-open moments while the lids come back up.
+    const deep = ear < closedThr * PERCLOS_DEPTH;
     if (this.lastT !== null) {
       const dt = t - this.lastT;
-      if (dt > 0 && dt <= MAX_SAMPLE_DT) this.samples.push([t, dt, this.closed]);
+      if (dt > 0 && dt <= MAX_SAMPLE_DT) { this.samples.push([t, dt, this.deep]); this.frameDt = Math.min(0.1, dt); }
     }
-    this.lastT = t;
-    if (!this.closed && ear < closedThr) { this.closed = true; this.closureStart = t; }
-    else if (this.closed && ear > openThr) this.finishClosure(t);
-    if (this.closed && this.closureStart !== null && t - this.closureStart >= this.c.prolongedClosureS) this.prolonged = true;
+    this.lastT = t; this.deep = deep;
+    const below = ear < closedThr;
+    if (!this.closed && below) { this.closed = true; this.closureStart = t; this.lastBelowT = t; this.aboveSince = null; }
+    else if (this.closed) {
+      if (below) { this.lastBelowT = t; this.aboveSince = null; }
+      else if (ear > openThr) this.finishClosure(t);
+      else {                                         // half open: eyes that rest a little narrow
+        if (this.aboveSince === null) this.aboveSince = t;
+        if (t - this.aboveSince >= REOPEN_S) this.finishClosure(t);
+      }
+    }
+    if (this.closed && this.closureStart !== null && this.lastBelowT - this.closureStart >= this.c.prolongedClosureS) this.prolonged = true;
     if (finite(mar)) {
       const thr = this.marThreshold || this.c.marYawn;
       if (mar >= thr) {
@@ -245,8 +260,9 @@ export class Drowsiness {
     return (this.state = this.build(t, true, closedThr, openThr));
   }
   finishClosure(t) {
-    const d = t - (this.closureStart ?? t);
-    this.closed = false; this.closureStart = null; this.prolonged = false;
+    // how long the lids were actually below the threshold, not until fully re-opened
+    const d = this.closureStart === null ? 0 : (this.lastBelowT ?? this.closureStart) - this.closureStart + (this.frameDt || 0);
+    this.closed = false; this.closureStart = null; this.prolonged = false; this.aboveSince = null;
     if (d < this.c.prolongedClosureS) {
       this.blinkCount++;
       if (d >= this.c.blinkMaxS) this.longBlinkCount++;
@@ -281,7 +297,7 @@ export class Drowsiness {
       + 0.25 * ratio(longBlinks, c.longBlinksThreshold) + 0.25 * ratio(yawns, c.yawnsThreshold));
     return {
       facePresent, eyesClosed: this.closed,
-      closureS: this.closed && this.closureStart !== null ? t - this.closureStart : 0,
+      closureS: this.closed && this.closureStart !== null ? (this.aboveSince === null ? t : this.lastBelowT) - this.closureStart : 0,
       prolonged: this.prolonged, blinkCount: this.blinkCount, longBlinkCount: this.longBlinkCount,
       yawnCount: this.yawnCount, blinksPerMin, longBlinks, yawns, perclos, coverage,
       yawning: this.yawning, warning: this.warning, reasons, fatigue,

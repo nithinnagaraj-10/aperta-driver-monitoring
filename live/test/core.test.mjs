@@ -217,3 +217,38 @@ test("long session stays bounded in memory", () => {
   assert.ok(m.eyes.ear.left.length <= CONFIG.adaptive.historyS * CONFIG.adaptive.sampleHz);
   assert.ok(m.timeline.length <= 601);
 });
+
+// ---- regression: normal blinking by a driver whose eyes rest a little narrow
+// (openness hovers between the closed and open thresholds) must not read as fatigue.
+import { Drowsiness as D2 } from "../js/core.js";
+test("normal blinks with narrow resting eyes do not raise fatigue", () => {
+  const d = new D2(); const fps = 20;
+  let st;
+  for (let i = 0; i < 90 * fps; i++) {
+    const t = i / fps, ph = t % 3;                     // a blink every 3 s
+    // resting openness 0.6 (between closed 0.5 and open 0.65), blink 0.1 s shut, 0.2 s re-open
+    const o = ph < 0.1 ? 0.05 : ph < 0.3 ? 0.05 + (0.55 * (ph - 0.1)) / 0.2 : 0.6 + 0.03 * Math.sin(t * 7);
+    st = d.update(t, o, 0.1, 0.5, 0.65);
+  }
+  assert.ok(st.perclos < 0.08, `perclos ${st.perclos}`);
+  assert.equal(st.longBlinks, 0);
+  assert.equal(st.warning, false);
+  assert.equal(st.prolonged, false);
+  assert.ok(st.blinksPerMin > 15 && st.blinksPerMin < 25, `blinks/min ${st.blinksPerMin}`);
+});
+test("genuinely slow blinks still raise the fatigue warning", () => {
+  const d = new D2(); const fps = 20;
+  let st, warned = false;
+  for (let i = 0; i < 70 * fps; i++) {
+    const t = i / fps, ph = t % 4;
+    st = d.update(t, ph < 0.7 ? 0.05 : 0.9, 0.1, 0.5, 0.65);
+    warned ||= st.warning;
+  }
+  assert.ok(warned);
+  assert.ok(st.longBlinks >= 3);
+});
+test("a 2 s closure is still a prolonged closure", () => {
+  const d = new D2(); let st, seen = false;
+  for (let i = 0; i < 100; i++) { const t = i / 20; st = d.update(t, t > 1 && t < 3 ? 0.05 : 0.9, 0.1, 0.5, 0.65); seen ||= st.prolonged; }
+  assert.ok(seen);
+});
