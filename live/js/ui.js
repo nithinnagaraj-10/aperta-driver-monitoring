@@ -50,7 +50,7 @@ const LAMP_FOR = {
 };
 const RISK_WORDS = {
   idle: ["Ready", "Start a session to begin monitoring"],
-  safe: ["Alert", "Driver attentive — all clear"],
+  safe: ["Alert", "Driver attentive, all clear"],
   caution: ["Caution", "Early signs detected"],
   warning: ["Warning", "Attention needed"],
   danger: ["Danger", "Respond now"],
@@ -213,8 +213,8 @@ const listener = {
       r.onresult = (e) => {
         const text = e.results[e.results.length - 1][0].transcript.trim();
         this.heard = text; renderListen();
-        if (OK_RE.test(text)) { imOk("voice"); toast(`Heard “${text}” — alarm cancelled.`); }
-        else if (this.countdown && HELP_RE.test(text)) { postJSON("/api/emergency/sos").catch(() => {}); toast("Heard a request for help — alerting your contacts."); }
+        if (OK_RE.test(text)) { imOk("voice"); toast(`Heard “${text}”. Alarm cancelled.`); }
+        else if (this.countdown && HELP_RE.test(text)) { postJSON("/api/emergency/sos").catch(() => {}); toast("Heard a request for help. Alerting your contacts."); }
       };
       r.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { this.error = "Microphone permission denied"; this.enabled = false; store.set("voiceReplies", false); renderListen(); } };
       r.onend = () => { this.rec = null; if (this.want && !this.paused) setTimeout(() => this.start(), 300); };
@@ -442,12 +442,12 @@ function render(s) {
   if (running && cur) sub = EVENT_LABELS[cur.event_type];
   else if (running && !s.face.present && s.models.face.available) { word = "Searching"; sub = "Looking for your face…"; }
   else if (running && !s.models.face.available) { word = "Camera only"; sub = "Face model missing — run scripts/download_models.py"; }
-  else if (!running && s.camera.status === "ended") sub = "Video finished — see Review for the report";
+  else if (!running && s.camera.status === "ended") sub = "Video finished. See Review for the report";
   const rec = running ? s.recovery : null, recovering = !!(rec && rec.active && !cur);
   if (recovering) {
     word = "Recovering";
     sub = rec.resets > 0 && rec.progress_s < 2 ? `Clock restarted: ${rec.last_reset_reason}`
-      : `Keep it steady — ${Math.round(rec.progress_s)} of ${Math.round(rec.required_s)} s of normal driving`;
+      : `Keep it steady: ${Math.round(rec.progress_s)} of ${Math.round(rec.required_s)} s of normal driving`;
   }
   $("#recov").hidden = !recovering;
   if (recovering) $("#recov-bar").style.width = `${Math.min(100, (100 * rec.progress_s) / rec.required_s)}%`;
@@ -562,7 +562,7 @@ function render(s) {
   if (!s.models.phone.available) h.push(["warn", `Phone detector off: ${s.models.phone.reason}`]);
   if (!s.db.healthy) h.push(["bad", `Database error: ${s.db.error}`]);
   if (running && s.camera.status !== "ok") h.push(["bad", s.camera.message]);
-  if (!s.emergency.contacts) h.push(["warn", "No emergency contacts — add them under Safety net"]);
+  if (!s.emergency.contacts) h.push(["warn", "No emergency contacts yet. Add them under Safety net"]);
   if (running && s.perf && s.perf.degraded) h.push(["warn", `Low detection reliability: ${s.perf.reliability.advice}`]);
   if (!h.length) h.push(["", "All systems ready"]);
   $("#health").innerHTML = h.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join("");
@@ -585,7 +585,7 @@ function render(s) {
     listCameras(); loadLastDrive();
     const sid = s.last_finished_session;
     if (sid && wasSim) setTimeout(() => { showTab("lab"); showLabResult(sid); }, 600);
-    else if (sid) setTimeout(() => { showTab("review"); openSession(sid); toast("Session saved — here's your review."); }, 600);
+    else if (sid) setTimeout(() => { showTab("review"); openSession(sid); toast("Session saved. Here's your review."); }, 600);
   }
   wasRunning = running;
   wasSim = !!(running && s.simulation);
@@ -617,7 +617,7 @@ function renderSys(p) {
   pill.textContent = r.score >= 70 ? "Reliable" : r.score >= 45 ? "Fair" : "Low";
   pill.className = `pill ${r.score >= 70 ? "ok" : "warn"}`;
   $("#degraded").hidden = !p.degraded;
-  $("#degraded").textContent = `Detection reliability is low — ${r.advice}. Eye-closure alarms stay fully active; fatigue learning is paused until it improves.`;
+  $("#degraded").textContent = `Detection reliability is low: ${r.advice}. Eye-closure alarms stay fully active; fatigue learning is paused until it improves.`;
 }
 
 let restSnoozeUntil = 0, restTier = "none";
@@ -719,9 +719,9 @@ function renderTrend(tr) {
   $("#trend-fill").style.width = `${Math.min(100, tr.score)}%`;
   $("#trend-fill").style.background = tr.score >= 70 ? "var(--danger)" : tr.score >= 35 ? "var(--warning)" : "var(--safe)";
   let eta;
-  if (tr.minutes_to_drowsy === 0) eta = "At drowsy level now — take a break.";
+  if (tr.minutes_to_drowsy === 0) eta = "At drowsy level now. Take a break.";
   else if (tr.minutes_to_drowsy !== null && tr.confidence >= 0.35) eta = `At this rate, drowsy in about ${Math.max(1, Math.round(tr.minutes_to_drowsy))} min (trend estimate)`;
-  else if (tr.state === "rising") eta = "Rising — not enough data for an estimate yet";
+  else if (tr.state === "rising") eta = "Rising, not enough data for an estimate yet";
   else eta = tr.score < 15 ? "Matches your normal pattern" : "Elevated but not rising";
   $("#trend-eta").textContent = eta;
 }
@@ -736,9 +736,9 @@ function renderEmergency(s) {
     $("#em-count").textContent = left;
     $("#em-ring").style.strokeDasharray = `${(100 * em.countdown_remaining) / em.countdown_s} 100`;
     $("#em-title").textContent = "Are you OK?";
-    const who = !em.live ? "This is a test video — nobody will be alerted"
+    const who = !em.live ? "This is a test video, so nobody will be alerted"
       : em.contacts ? `Your ${em.contacts} emergency contact${em.contacts > 1 ? "s" : ""} will be alerted`
-      : "No contacts are set up — nobody will be alerted";
+      : "No contacts are set up, so nobody will be alerted";
     $("#em-text").textContent = `${em.reason || "You haven't responded"}. ${who} when the countdown ends.`;
     $("#em-ok").textContent = "I'm OK"; $("#em-ok").onclick = () => imOk();
     if (box.hidden === false && document.activeElement !== $("#em-ok")) $("#em-ok").focus();
@@ -751,7 +751,7 @@ function renderEmergency(s) {
     const rehearsal = !em.results.length && em.message.startsWith("Recorded video");
     $("#em-title").textContent = rehearsal ? "Countdown ended (test video)" : "Contacts alerted";
     $("#em-text").textContent = rehearsal ? em.message : `${em.message} If you need help call ${em.emergency_number}.`;
-    $("#em-ok").textContent = rehearsal ? "Close" : "I'm OK — tell my contacts";
+    $("#em-ok").textContent = rehearsal ? "Close" : "I'm OK, tell my contacts";
     $("#em-ok").onclick = async () => {
       try { await postJSON("/api/emergency/all-clear"); if (!rehearsal) toast("Sent an all-clear to your contacts."); } catch (err) { toast(err.message); }
       render.emShown = false; box.hidden = true;
@@ -907,11 +907,11 @@ async function openSession(id) {
       <a class="btn" href="/api/export/dataset.zip?session_id=${s.id}" download>ML dataset (ZIP)</a>
       <button type="button" class="btn danger-outline" id="btn-delete">Delete session</button>
     </div>`;
-  $(".rv-title h2", box).textContent = `${s.driver_label || "Driver"} — session ${s.id}`;
+  $(".rv-title h2", box).textContent = `${s.driver_label || "Driver"} · session ${s.id}`;
   $(".rv-summary", box).textContent = a.summary;
 
   const gal = $("#gallery", box);
-  if (!snaps.length) gal.innerHTML = `<p class="empty">No snapshots for this session${a.incidents ? " (capture was off or the session predates it)" : " — nothing risky happened"}.</p>`;
+  if (!snaps.length) gal.innerHTML = `<p class="empty">No snapshots for this session${a.incidents ? " (capture was off or the session predates it)" : ": nothing risky happened"}.</p>`;
   for (const sn of snaps) {
     const ev = evById[sn.event_id] || {};
     const sev = sn.kind === "emergency" ? "emergency" : ev.risk_level || sn.severity;
@@ -979,7 +979,7 @@ async function loadLab() {
   $$("[data-run]").forEach((b) => b.addEventListener("click", async () => {
     const key = b.dataset.run, speed = Number($(`select[data-k="${key}"]`).value);
     alarm.unlock();
-    try { await postJSON("/api/lab/run", { scenario: key, speed }); traceBuf.length = 0; reloadFeed(); toast("Simulation started — watch it on the Drive tab."); showTab("drive"); }
+    try { await postJSON("/api/lab/run", { scenario: key, speed }); traceBuf.length = 0; reloadFeed(); toast("Simulation started. Watch it on the Drive tab."); showTab("drive"); }
     catch (err) { toast(err.message); }
   }));
 }

@@ -437,7 +437,7 @@ function snapshot(s, ev, kind, level) {
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const g = c.getContext("2d");
     g.drawImage(src, 0, 0, w, h);
-    g.fillStyle = "rgba(11,17,32,.75)"; g.fillRect(0, h - 26, w, 26);
+    g.fillStyle = "rgba(14,15,16,.75)"; g.fillRect(0, h - 26, w, 26);
     g.fillStyle = "#fff"; g.font = "600 13px system-ui"; g.fillText(`${LABELS[ev.event_type] || ev.event_type} · ${kind} · ${new Date().toLocaleTimeString()}`, 8, h - 9);
     s.snapshots.push({ id: s.id * 1000 + s.snapshots.length + 1, session_id: s.id, event_id: ev.id, event_type: ev.event_type, kind, severity: level || ev.severity,
       ts: now(), url: c.toDataURL("image/jpeg", settings.incidents.jpeg_quality / 100), available: true });
@@ -677,7 +677,7 @@ function drawFeed(s, source, a, st) {
     g.fillStyle = "rgba(141,180,255,.38)";
     for (let i = 0; i < 468; i += 3) { const [x, y] = P(lm[i]); g.fillRect(x - 1, y - 1, 2, 2); }
     const closed = st.drowsy.eyesClosed;
-    g.lineWidth = 2 * dpr; g.strokeStyle = closed ? "#EE4B57" : "#39C2A5";
+    g.lineWidth = 2 * dpr; g.strokeStyle = closed ? "#EE4B57" : "#6DB57E";
     for (const eye of [[33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246], [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398]]) {
       g.beginPath(); eye.forEach((i, n) => { const [x, y] = P(lm[i]); n ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.stroke();
     }

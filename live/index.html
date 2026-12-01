@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0B1120">
-<meta name="description" content="Aperta — driver drowsiness and distraction monitoring. Eyes open. Mind on the road.">
-<title>Aperta — Eyes open. Mind on the road.</title>
+<meta name="theme-color" content="#121314">
+<meta name="description" content="Aperta: driver drowsiness and distraction monitoring. Eyes open. Mind on the road.">
+<title>Aperta · Eyes open. Mind on the road.</title>
 <link rel="icon" type="image/svg+xml" href="brand/favicon.svg">
 <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -34,7 +34,7 @@
 </svg>
 
 <header class="topbar">
-  <a class="brand" href="#" data-tab="drive" aria-label="Aperta — go to Drive">
+  <a class="brand" href="#" data-tab="drive" aria-label="Aperta, go to Drive">
     <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#brand"/></svg>
     <span class="brand-word">aperta</span>
   </a>
@@ -115,7 +115,7 @@
         <video id="cam" playsinline muted hidden></video>
         <div class="feed-tags" id="feed-tags"></div>
         <div class="calib" id="calib" hidden>
-          <span>Calibrating — look at the road, eyes open</span><i><b id="calib-bar"></b></i>
+          <span>Calibrating: look at the road, eyes open</span><i><b id="calib-bar"></b></i>
         </div>
 
         <form class="start-card" id="session-form" autocomplete="off">
@@ -151,7 +151,7 @@
         <div class="alert-banner" id="banner" hidden role="alert">
           <div class="ab-icon" aria-hidden="true">!</div>
           <div class="ab-text"><strong id="banner-text"></strong><span id="banner-sub"></span>
-            <span class="listen" id="banner-listen" hidden>Listening — say “I'm OK”</span></div>
+            <span class="listen" id="banner-listen" hidden>Listening. Say “I'm OK”</span></div>
           <button type="button" class="btn light" id="btn-ack">I'm alert</button>
         </div>
       </div>
@@ -203,7 +203,7 @@
         </ul>
         <p class="fine">If you stop responding, it counts down and alerts your emergency contacts.</p>
       </div>
-      <button type="button" class="btn sos" id="btn-sos" title="Notify your emergency contacts now">SOS — alert my contacts</button>
+      <button type="button" class="btn sos" id="btn-sos" title="Notify your emergency contacts now">SOS: alert my contacts</button>
     </aside>
   </div>
 
@@ -239,7 +239,7 @@
 
 <!-- ========================================================= REVIEW -->
 <section id="tab-review" class="tab" aria-label="Session review">
-  <header class="page-head"><h1>Review</h1><p>Every drive, scored and explained — with snapshots, a black box and a PDF report.</p></header>
+  <header class="page-head"><h1>Review</h1><p>Every drive, scored and explained, with snapshots, a black box and a PDF report.</p></header>
   <div class="review">
     <div class="panel sessions">
       <div class="panel-head"><h2>Sessions</h2><a class="link" href="/api/export/dataset.zip" download>Export all data</a></div>
@@ -324,7 +324,7 @@
 
 <!-- ============================================================= LAB -->
 <section id="tab-lab" class="tab" aria-label="Testing and simulation lab">
-  <header class="page-head"><h1>Simulation Lab</h1><p>Run scripted driving situations through the real detection, alert, recovery and emergency logic — no webcam, no driving. Lab runs are labelled <b>Simulation</b>, kept out of your history and analytics, never contact anyone and never change your driver profile.</p></header>
+  <header class="page-head"><h1>Simulation Lab</h1><p>Run scripted driving situations through the real detection, alert, recovery and emergency logic, with no webcam and no driving. Lab runs are labelled <b>Simulation</b>, kept out of your history and analytics, never contact anyone and never change your driver profile.</p></header>
   <div class="lab-run panel" id="lab-run" hidden></div>
   <div class="lab-grid" id="lab-grid"></div>
 </section>
@@ -368,7 +368,7 @@
       <div class="set-pane" data-pane="profiles">
         <div class="panel profiles-panel">
           <div class="panel-head"><h2>Driver profiles</h2><span class="count" id="profile-count"></span></div>
-          <p class="fine">Aperta remembers each named driver's eye levels, head position, resting mouth and normal blinking, so the next session starts tuned to them. Numbers only — no images.</p>
+          <p class="fine">Aperta remembers each named driver's eye levels, head position, resting mouth and normal blinking, so the next session starts tuned to them. Numbers only, no images.</p>
           <ul class="profiles" id="profiles"></ul>
         </div>
       </div>
@@ -379,23 +379,53 @@
           <span id="settings-msg" role="status"></span>
         </div>
       </div>
-      <div class="set-pane prose" data-pane="about">
-        <img class="about-logo" src="brand/logo-on-dark.svg" alt="Aperta" width="220" height="69">
-        <p class="tagline">Eyes open. Mind on the road.</p>
-        <p><b>Aperta</b> is Latin and Italian for <i>open</i>. It watches for the moment eyes start to close or drift from the road — and, like its name, it is open about how it decides: every score is explained, everything runs in your browser.</p>
-        <h2>What it watches for</h2>
-        <p>Eyes closing for too long, frequent long blinks and yawns, the head turned away from the road, a phone in view, or the face leaving the picture — plus the slower drift of fatigue, predicted from your own normal blinking pattern.</p>
-        <h2>It learns your eyes</h2>
-        <p>Eyes differ: narrow, wide, hooded, behind glasses. Instead of one fixed threshold, Aperta learns each eye's normal open and blink level in the first seconds, corrects for looking down, weights the eye the camera sees best and boosts contrast in low light. Profiles remember this between drives.</p>
-        <h2>Alerts escalate — and back off</h2>
-        <ul>
-          <li><b>Advisory</b> — early fatigue: one soft chime and a spoken suggestion.</li>
-          <li><b>Warning</b> — looking away or a phone: a repeating two-tone.</li>
-          <li><b>Critical</b> — eyes closed or sustained distraction: fast pulses that grow louder.</li>
-          <li><b>Emergency</b> — eyes closed 4 s or no response: a siren and a countdown before your contacts are alerted.</li>
-        </ul>
-        <h2>Limits you should know</h2>
-        <p>A research prototype, not a certified vehicle safety system. Camera indicators cannot diagnose fatigue; checking a mirror can look like looking away; a phone in view may belong to a passenger. Test with recordings, the Lab or while parked. Never drive tired to test it.</p>
+      <div class="set-pane about" data-pane="about">
+        <div class="about-hero">
+          <img class="about-logo" src="brand/logo-on-dark.svg" alt="Aperta" width="200" height="63">
+          <div>
+            <p class="tagline">Eyes open. Mind on the road.</p>
+            <p><b>Aperta</b> means <i>open</i> in Latin and Italian. It notices when your eyes start to close or leave the road, and it is open about how it decides: every score comes with its reasons, and everything runs in your browser.</p>
+          </div>
+        </div>
+
+        <div class="about-grid">
+          <section>
+            <h2>What it watches for</h2>
+            <ul>
+              <li>Eyes closed for too long</li>
+              <li>Slow blinks, yawns and eye closure over a minute</li>
+              <li>Head turned away from the road</li>
+              <li>A phone held in view</li>
+              <li>Nobody in the driver's seat</li>
+              <li>Fatigue slowly building, compared with your own normal</li>
+            </ul>
+          </section>
+          <section>
+            <h2>It learns your eyes</h2>
+            <p>Eyes differ: narrow, wide, hooded, behind glasses. Instead of one fixed threshold, Aperta learns your normal open and blink level in the first seconds, allows for looking down at the road, and trusts the eye the camera sees best. Driver profiles remember this between drives.</p>
+          </section>
+          <section>
+            <h2>Private by design</h2>
+            <p>Video is analysed on this device and never uploaded. Sessions, snapshots and clips stay in this browser until you delete them. The only thing that leaves is an emergency alert to the contacts you add.</p>
+          </section>
+          <section>
+            <h2>Every score is explained</h2>
+            <p>The safety score always lists what raised it, such as eye closure or a turned head, and by how much. After each drive, Review shows the timeline, incidents, snapshots and short clips.</p>
+          </section>
+        </div>
+
+        <h2>Alerts step up, and back off</h2>
+        <ol class="levels">
+          <li style="--c: var(--caution)"><b>Advisory</b><span class="when">Early fatigue</span><span>One soft chime and a spoken suggestion.</span></li>
+          <li style="--c: var(--warning)"><b>Warning</b><span class="when">Looking away, phone</span><span>A repeating two-tone and a spoken reminder.</span></li>
+          <li style="--c: var(--danger)"><b>Critical</b><span class="when">Eyes closed, long distraction</span><span>Fast pulses that get louder.</span></li>
+          <li style="--c: #fff"><b>Emergency</b><span class="when">No response</span><span>A siren and a countdown, then your contacts are alerted.</span></li>
+        </ol>
+
+        <div class="limits">
+          <h2>Limits you should know</h2>
+          <p>Aperta is a student research prototype, not a certified vehicle safety system. A camera can't diagnose fatigue, a mirror check can look like looking away, and a phone in view may belong to a passenger. Test it with recordings, the Lab, or while parked. Never drive tired to try it out.</p>
+        </div>
       </div>
     </div>
   </div>

@@ -4,8 +4,8 @@
   "description": "Eyes open. Mind on the road. Drowsiness and distraction monitoring that runs on your computer.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B1120",
-  "theme_color": "#0B1120",
+  "background_color": "#121314",
+  "theme_color": "#121314",
   "icons": [
     {"src": "brand/icon-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "brand/icon-512.png", "sizes": "512x512", "type": "image/png"},

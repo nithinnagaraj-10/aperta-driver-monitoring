@@ -72,12 +72,12 @@ export function scenarioSummary(s) {
 /** Draws the synthetic driver so the Lab is watchable on the Drive tab. */
 export function drawScenarioFrame(c, spec, phone, t, s) {
   const g = c.getContext("2d"), W = c.width, H = c.height;
-  const grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, "#1b2a44"); grad.addColorStop(1, "#0b1120");
+  const grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, "#26292c"); grad.addColorStop(1, "#141516");
   g.fillStyle = grad; g.fillRect(0, 0, W, H);
   g.fillStyle = "rgba(141,180,255,.5)"; g.font = "600 15px system-ui"; g.fillText(`SIMULATION · ${s.title} · ${t.toFixed(1)} s`, 16, 26);
   if (spec) {
     const cx = W / 2 + spec.yaw * 3.2, cy = H / 2 + 10 + spec.pitch * 2;
-    g.fillStyle = "#2a3550"; g.beginPath(); g.ellipse(cx, cy + 210, 190, 120, 0, Math.PI, 2 * Math.PI); g.fill();
+    g.fillStyle = "#3a3f45"; g.beginPath(); g.ellipse(cx, cy + 210, 190, 120, 0, Math.PI, 2 * Math.PI); g.fill();
     g.fillStyle = "#d9b08c"; g.beginPath(); g.ellipse(cx, cy, 105 - Math.abs(spec.yaw) * 0.6, 140, 0, 0, 2 * Math.PI); g.fill();
     g.fillStyle = "#2b2220"; g.beginPath(); g.ellipse(cx, cy - 95, 112, 62, 0, Math.PI, 2 * Math.PI); g.fill();
     const open = spec.ear > 0.15;
@@ -87,14 +87,14 @@ export function drawScenarioFrame(c, spec, phone, t, s) {
         g.fillStyle = "#f4f4f4"; g.beginPath(); g.ellipse(ex, ey, 22, 12, 0, 0, 2 * Math.PI); g.fill();
         g.fillStyle = "#3a2a20"; g.beginPath(); g.arc(ex + spec.yaw * 0.15, ey, 7, 0, 2 * Math.PI); g.fill();
       } else { g.strokeStyle = "#5a3d30"; g.lineWidth = 3; g.beginPath(); g.ellipse(ex, ey, 22, 5, 0, 0, Math.PI); g.stroke(); }
-      g.strokeStyle = open ? "#39C2A5" : "#EE4B57"; g.lineWidth = 2; g.beginPath(); g.ellipse(ex, ey, 26, 15, 0, 0, 2 * Math.PI); g.stroke();
+      g.strokeStyle = open ? "#6DB57E" : "#EE4B57"; g.lineWidth = 2; g.beginPath(); g.ellipse(ex, ey, 26, 15, 0, 0, 2 * Math.PI); g.stroke();
     }
     g.fillStyle = "#7a3b3b"; g.beginPath(); g.ellipse(cx + spec.yaw * 0.3, cy + 62, 30, spec.mar > 0.5 ? 26 : 6, 0, 0, 2 * Math.PI); g.fill();
     g.fillStyle = "rgba(237,242,249,.8)"; g.font = "13px system-ui"; g.fillText(spec.label, 16, H - 16);
   } else if (s && scenarioPerson(s, t)) {           // head turned away: back of the head and shoulders
-    g.fillStyle = "#2a3550"; g.beginPath(); g.ellipse(W / 2, H / 2 + 220, 190, 120, 0, Math.PI, 2 * Math.PI); g.fill();
+    g.fillStyle = "#3a3f45"; g.beginPath(); g.ellipse(W / 2, H / 2 + 220, 190, 120, 0, Math.PI, 2 * Math.PI); g.fill();
     g.fillStyle = "#2b2220"; g.beginPath(); g.ellipse(W / 2 + 30, H / 2 + 10, 100, 135, 0, 0, 2 * Math.PI); g.fill();
     g.fillStyle = "rgba(237,242,249,.8)"; g.font = "13px system-ui"; g.fillText("Head turned away", 16, H - 16);
   } else { g.fillStyle = "rgba(237,242,249,.7)"; g.font = "600 20px system-ui"; g.fillText("Driver out of view", W / 2 - 90, H / 2); }
-  if (phone) { g.fillStyle = "#11151f"; g.fillRect(420, 260, 90, 150); g.strokeStyle = "#8DB4FF"; g.lineWidth = 2; g.strokeRect(426, 268, 78, 128); }
+  if (phone) { g.fillStyle = "#11151f"; g.fillRect(420, 260, 90, 150); g.strokeStyle = "#9DB7DA"; g.lineWidth = 2; g.strokeRect(426, 268, 78, 128); }
 }
