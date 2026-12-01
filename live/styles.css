@@ -470,7 +470,25 @@ canvas { width: 100%; display: block; }
 .lab-card h3 { margin: 0; font-size: 1.15rem; }
 .lab-card p { margin: 0; color: var(--ink-2); font-size: .9rem; }
 .lab-card .meta { color: var(--ink-3); font-size: .8rem; }
-.lab-card ul { margin: 0; padding-left: 18px; font-size: .82rem; color: var(--ink-3); }
+.lab-card ul.lab-expect { margin: 0; padding-left: 18px; font-size: .82rem; color: var(--ink-3); }
+.lab-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px; color: var(--ink-2); font-size: .92rem; }
+.lab-bar b { color: var(--ink); }
+.lab-result { border-radius: var(--r-m); padding: 10px 12px; background: var(--night); border: 1px solid var(--rule); border-left: 3px solid var(--ink-3); }
+.lab-result.pass { border-left-color: var(--safe); }
+.lab-result.fail { border-left-color: var(--danger); }
+.lab-result.stopped { border-left-color: var(--caution); }
+.lr-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.lr-head b { font: 600 .95rem var(--display); }
+.lab-result.pass .lr-head b { color: var(--safe); } .lab-result.fail .lr-head b { color: var(--danger); } .lab-result.stopped .lr-head b { color: var(--caution); }
+.lr-head span { color: var(--ink-3); font-size: .78rem; }
+.lab-result .checks { margin: 4px 0 6px; font-size: .84rem; gap: 2px; }
+.lab-result .checks small { display: block; margin: 0 0 2px 22px; }
+.checks li.skip::before { content: "–"; color: var(--ink-3); }
+.lab-result .fine { margin: 4px 0 6px; font-size: .8rem; }
+.lab-result .link { background: none; border: 0; padding: 0; color: var(--iris); cursor: pointer; font-size: .84rem; }
+.lab-result .link:hover { text-decoration: underline; }
+.lab-card.flash { animation: card-flash 1.6s ease-out; }
+@keyframes card-flash { 0% { border-color: var(--iris); } 100% { border-color: var(--rule); } }
 .lab-card .go { display: flex; gap: 8px; align-items: center; margin-top: auto; padding-top: 8px; }
 .lab-card select { background: var(--night); border: 1px solid var(--rule); border-radius: var(--r-s); padding: 7px 9px; }
 .lab-run { margin-bottom: 18px; }

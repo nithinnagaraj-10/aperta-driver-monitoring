@@ -225,11 +225,15 @@ async function stopSession(reason = "stopped by user") {
   const v = camVideo(); v.pause(); v.srcObject = null; v.removeAttribute("src");
   stopGeo();
   if (s.live && s.kind !== "lab" && s.driver !== "Driver") saveProfile(s);
+  // The finished record is known (and readable) at once, before the database
+  // write completes, so the dashboard never asks for a session that isn't there yet.
   const rec = sessionRecord(s, reason);
-  try { await db.putSession(rec); } catch (e) { console.warn("Could not save the session:", e); dbState = { healthy: false, error: String(e.message || e) }; }
+  savingRecords.set(rec.id, rec);
   lastFinished = rec.id; lastEndedReason = reason;
   eventVersion++;
   push(true);
+  try { await db.putSession(rec); } catch (e) { console.warn("Could not save the session:", e); dbState = { healthy: false, error: String(e.message || e) }; }
+  finally { savingRecords.delete(rec.id); }
   return { session_id: rec.id };
 }
 
@@ -241,7 +245,8 @@ function sessionRecord(s, reason) {
     simulated: s.kind === "lab" ? 1 : 0, live: s.live, started_at: s.startedAt, ended_at: ended, duration_s: round(ended - s.startedAt, 1),
     status: "completed", notes: reason, frames_processed: s.frames, avg_fps: round(s.frames / Math.max(1, ended - s.startedAt), 2),
     calibration: s.calibration.baseline, events, timeline: s.timeline, snapshots: s.snapshots, responses: s.responses, recoveries: s.recoveries, clips: s.clips,
-    lab: s.kind === "lab" ? { key: s.scenario.key, speed: s.speed, countdownSeen: !!s.countdownSeen, levelsSeen: [...(s.levelsSeen || [])] } : null,
+    lab: s.kind === "lab" ? { key: s.scenario.key, speed: s.speed, countdownSeen: !!s.countdownSeen, levelsSeen: [...(s.levelsSeen || [])],
+      sim_s: round(s.simT, 1), completed: reason === "video source ended" } : null,
   };
   const a = analyseSession(rec);
   rec.risk_score = a.score; rec.risk_level = a.level; rec.event_count = events.length;
@@ -735,7 +740,10 @@ function labResult(rec) {
     checks.push({ check: sc.expectEmergency ? "emergency countdown started" : "no emergency countdown", observed: rec.lab.countdownSeen ? "countdown started" : "no countdown",
       passed: !!rec.lab.countdownSeen === sc.expectEmergency });
   }
-  return { session_id: rec.id, scenario: scenarioSummary(sc), checks, passed: checks.every((c) => c.passed), responses: summarizeResponses(rec.responses) };
+  // Older records have no `completed` flag: treat them as finished.
+  const completed = rec.lab.completed !== false;
+  return { session_id: rec.id, scenario: scenarioSummary(sc), checks, passed: completed && checks.every((c) => c.passed), completed,
+    sim_s: rec.lab.sim_s ?? sc.duration, speed: rec.lab.speed, finished_at: rec.ended_at, responses: summarizeResponses(rec.responses) };
 }
 
 // ================================================================ status
@@ -840,7 +848,12 @@ function body(opts) {
   try { const v = JSON.parse(opts.body); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; }
 }
 const sessionsList = async () => (await db.allSessions()).sort((a, b) => b.started_at - a.started_at);
-async function getSession(id) { const r = await db.getSession(Number(id)); if (!r) throw new HttpError("Session not found", 404); return r; }
+const savingRecords = new Map();     // finished sessions whose database write is still in progress
+async function getSession(id) {
+  const r = savingRecords.get(Number(id)) || await db.getSession(Number(id));
+  if (!r) throw new HttpError("Session not found", 404);
+  return r;
+}
 
 const routes = [
   ["GET", /^\/api\/status$/, () => (session ? liveStatus(session) : idleStatus())],

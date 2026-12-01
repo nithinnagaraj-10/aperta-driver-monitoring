@@ -585,7 +585,7 @@ function render(s) {
     keepAwake(false); alarm.set(null);
     listCameras(); loadLastDrive();
     const sid = s.last_finished_session;
-    if (sid && wasSim) setTimeout(() => { showTab("lab"); showLabResult(sid); }, 600);
+    if (sid && wasSim) setTimeout(() => { if (!labQueue.length) showTab("lab"); showLabResult(sid); }, 600);
     else if (sid) setTimeout(() => { showTab("review"); openSession(sid); toast("Session saved. Here's your review."); }, 600);
   }
   wasRunning = running;
@@ -969,22 +969,53 @@ function renderResponses(box, sum, rows, st) {
 
 /* ---------------------------------------------------------------- lab */
 let labScenarios = [];
+let labQueue = [], labAll = false;               // "Run all": scenarios still to run, and whether one is in progress
+const labResults = () => store.get("labResults", {});
+function saveLabResult(r) { const all = labResults(); all[r.scenario.key] = r; store.set("labResults", all); }
+
+function labCardResult(sc, r) {
+  if (!r) return `<ul class="lab-expect">${Object.entries(sc.expect).map(([k, v]) => `<li>${v ? "Expects" : "Must not raise"}: ${esc(EVENT_LABELS[k] || k)}</li>`).join("")}</ul>`;
+  const ok = r.checks.filter((c) => c.passed).length;
+  const state = !r.completed ? ["stopped", `Stopped at ${Math.round(r.sim_s)} of ${Math.round(sc.duration_s)} s`]
+    : r.passed ? ["pass", `Passed ${ok}/${r.checks.length}`] : ["fail", `Failed ${r.checks.length - ok} of ${r.checks.length}`];
+  return `<div class="lab-result ${state[0]}">
+      <div class="lr-head"><b>${state[1]}</b><span>${fmt.time(r.finished_at)} · ${r.speed}x</span></div>
+      <ul class="checks">${r.checks.map((c) => `<li class="${!r.completed && !c.passed ? "skip" : c.passed ? "" : "fail"}">${esc(c.check)}${c.passed ? "" : `<small>${r.completed ? `observed: ${esc(c.observed)}` : "not reached"}</small>`}</li>`).join("")}</ul>
+      ${!r.completed ? `<p class="fine">The run ended before every phase played, so the checks are incomplete. Run it again and let it finish.</p>` : ""}
+      <button type="button" class="link" data-review="${r.session_id}">Open review</button>
+    </div>`;
+}
+
 async function loadLab() {
   try { labScenarios = await api("/api/lab/scenarios"); } catch (err) { $("#lab-grid").textContent = err.message; return; }
-  const running = last && last.running;
-  $("#lab-grid").innerHTML = labScenarios.map((sc) => `<div class="panel lab-card">
+  const running = last && last.running, res = labResults();
+  const done = labScenarios.filter((sc) => res[sc.key]);
+  const passed = done.filter((sc) => res[sc.key].passed).length;
+  $("#lab-summary").innerHTML = done.length
+    ? `<span><b>${passed}</b> of ${labScenarios.length} scenarios passed on their last run${done.length < labScenarios.length ? ` · ${labScenarios.length - done.length} not run yet` : ""}</span>`
+    : `<span>No scenarios run yet.</span>`;
+  $("#lab-run-all").disabled = !!running;
+  $("#lab-run-all").textContent = labAll ? `Running all… ${labScenarios.length - labQueue.length} of ${labScenarios.length}` : "Run all at 8x";
+  $("#lab-grid").innerHTML = labScenarios.map((sc) => `<div class="panel lab-card" id="lab-${esc(sc.key)}">
       <h3>${esc(sc.title)}</h3><p>${esc(sc.tests)}</p>
-      <span class="meta">${Math.round(sc.duration_s)} s of driving · ${sc.phases.length} phases</span>
-      <ul>${Object.entries(sc.expect).map(([k, v]) => `<li>${v ? "Expects" : "Must not raise"}: ${esc(EVENT_LABELS[k] || k)}</li>`).join("")}</ul>
+      <span class="meta">${Math.round(sc.duration_s)} s of driving · ${sc.phases.length} phase${sc.phases.length === 1 ? "" : "s"}</span>
+      ${labCardResult(sc, res[sc.key])}
       <div class="go"><select aria-label="Speed" data-k="${esc(sc.key)}">${[1, 2, 4, 8].map((x) => `<option value="${x}" ${x === sc.speed ? "selected" : ""}>${x}x speed</option>`).join("")}</select>
-      <button type="button" class="btn primary" data-run="${esc(sc.key)}" ${running ? "disabled" : ""}>Run</button></div></div>`).join("");
-  $$("[data-run]").forEach((b) => b.addEventListener("click", async () => {
-    const key = b.dataset.run, speed = Number($(`select[data-k="${key}"]`).value);
-    alarm.unlock();
-    try { await postJSON("/api/lab/run", { scenario: key, speed }); traceBuf.length = 0; reloadFeed(); toast("Simulation started. Watch it on the Drive tab."); showTab("drive"); }
-    catch (err) { toast(err.message); }
-  }));
+      <button type="button" class="btn primary" data-run="${esc(sc.key)}" ${running ? "disabled" : ""}>${res[sc.key] ? "Run again" : "Run"}</button></div></div>`).join("");
+  $$("[data-run]").forEach((b) => b.addEventListener("click", () => { labQueue = []; labAll = false; startLab(b.dataset.run, Number($(`select[data-k="${b.dataset.run}"]`).value)); }));
+  $$("[data-review]").forEach((b) => b.addEventListener("click", () => { showTab("review"); openSession(Number(b.dataset.review)); }));
 }
+async function startLab(key, speed, quiet = false) {
+  alarm.unlock();
+  try { await postJSON("/api/lab/run", { scenario: key, speed }); traceBuf.length = 0; reloadFeed();
+    if (!quiet) { toast("Simulation started. Watch it on the Drive tab."); showTab("drive"); } else loadLab(); }
+  catch (err) { labQueue = []; labAll = false; toast(err.message); loadLab(); }
+}
+$("#lab-run-all").addEventListener("click", () => {
+  if (!labScenarios.length) return;
+  labQueue = labScenarios.map((sc) => sc.key); labAll = true;
+  startLab(labQueue.shift(), 8, true);
+});
 function renderLabRun(sim) {
   const box = $("#lab-run");
   const key = `${sim.key}:${Math.round(sim.progress * 200)}:${labScenarios.length}`;
@@ -997,21 +1028,22 @@ function renderLabRun(sim) {
   box.innerHTML = `<div class="panel-head"><h2>Running: ${esc(sc.title)}</h2><button type="button" class="btn small danger-outline" id="lab-stop">Stop</button></div>
     <div class="phases">${sc.phases.map((p) => `<span class="${t >= p.start && t < p.end ? "cur" : ""}" style="width:${(100 * (p.end - p.start)) / sc.duration_s}%">${esc(p.label)}</span>`).join("")}<i style="left:${sim.progress * 100}%"></i></div>
     <p class="fine">${fmt.n(t, 0)} s of ${Math.round(sc.duration_s)} s simulated at ${sim.speed}x. Alerts, voice and the emergency countdown behave exactly as in a real session; nobody is contacted.</p>`;
-  $("#lab-stop").onclick = () => postJSON("/api/session/stop").catch(() => {});
+  $("#lab-stop").onclick = () => { labQueue = []; labAll = false; postJSON("/api/session/stop").catch(() => {}); };
 }
+/* A run finished: file the result on its card, then start the next one of a "Run all". */
 async function showLabResult(sid) {
-  const box = $("#lab-run");
-  box.hidden = false;
+  $("#lab-run").hidden = true; renderLabRun.last = null;
   let r;
-  try { r = await api(`/api/lab/result/${sid}`); } catch (err) { box.textContent = err.message; return; }
-  const rs = r.responses || {};
-  box.innerHTML = `<div class="panel-head"><h2>${esc(r.scenario.title)}: ${r.passed ? "all checks passed" : "some checks failed"}</h2>
-      <span class="pill ${r.passed ? "ok" : "warn"}">${r.checks.filter((c) => c.passed).length} / ${r.checks.length}</span></div>
-    <ul class="checks">${r.checks.map((c) => `<li class="${c.passed ? "" : "fail"}">${esc(c.check)}<small>observed: ${esc(c.observed)}</small></li>`).join("")}</ul>
-    ${rs.alerts ? `<p class="fine">Alerts: ${rs.alerts} · ignored ${rs.ignored} · median response ${rs.median_response_s ?? "—"} s</p>` : ""}
-    <div class="detail-actions"><button type="button" class="btn" id="lab-review">Open full review</button></div>`;
-  $("#lab-review").onclick = () => { showTab("review"); openSession(sid); };
-  loadLab();
+  try { r = await api(`/api/lab/result/${sid}`); } catch (err) { toast(err.message); return; }
+  saveLabResult(r);
+  if (labQueue.length && r.completed) { await loadLab(); setTimeout(() => startLab(labQueue.shift(), 8, true), 400); return; }
+  const wasAll = labAll; labQueue = []; labAll = false;
+  await loadLab();
+  if (wasAll) { const all = labResults(), ok = labScenarios.filter((sc) => all[sc.key] && all[sc.key].passed).length;
+    toast(`Run all finished: ${ok} of ${labScenarios.length} scenarios passed.`); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  const card = $(`#lab-${r.scenario.key}`);
+  if (card) { card.scrollIntoView({ block: "center", behavior: "smooth" }); card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 1600); }
+  toast(!r.completed ? `${r.scenario.title}: stopped early` : `${r.scenario.title}: ${r.passed ? "all checks passed" : "some checks failed"}`);
 }
 
 /* ---------------------------------------------------------- black box */
