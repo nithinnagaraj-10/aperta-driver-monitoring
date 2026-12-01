@@ -297,10 +297,48 @@ if (geo.enabled) startGeo();
 const kind = $("#source-kind");
 kind.value = store.get("sourceKind", "camera");
 $("#driver").value = store.get("driver", "");
-$("#cam-index").value = store.get("camIndex", 0);
-function syncKind() { $("#cam-index-wrap").hidden = kind.value !== "camera"; $("#file-wrap").hidden = kind.value !== "file"; }
+let camCount = 1;
+/* Camera picker: names the cameras (names appear once camera access was granted); hidden with one camera. */
+async function listCameras() {
+  const sel = $("#cam-index");
+  let cams = [];
+  try { cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput"); } catch { /* no camera API */ }
+  camCount = Math.max(1, cams.length);
+  const want = String(store.get("camIndex", 0));
+  sel.innerHTML = "";
+  (cams.length ? cams : [{ label: "" }]).forEach((c, i) => {
+    const o = document.createElement("option"); o.value = String(i);
+    o.textContent = (c.label || (cams.length > 1 ? `Camera ${i + 1}` : "Default camera")).replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, "");
+    sel.append(o);
+  });
+  sel.value = Number(want) < camCount ? want : "0";
+  syncKind();
+}
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", listCameras);
+function syncKind() { $("#cam-index-wrap").hidden = kind.value !== "camera" || camCount < 2; $("#file-wrap").hidden = kind.value !== "file"; }
 kind.addEventListener("change", () => { store.set("sourceKind", kind.value); syncKind(); });
 syncKind();
+listCameras();
+
+/* Idle "Last drive" card: score of the most recent real drive and the first thing to work on. */
+async function loadLastDrive() {
+  const body = $("#last-drive-body");
+  try {
+    const list = (await api("/api/sessions")).filter((x) => !x.simulated);
+    if (!list.length) return;
+    const r = list.sort((a, b) => b.started_at - a.started_at)[0];
+    const d = await api(`/api/sessions/${r.id}/review`);
+    const a = d.analysis, col = { critical: "--danger", high: "--warning", moderate: "--caution", low: "--safe" }[a.level] || "--safe";
+    body.innerHTML = `<div class="ld-score"><b></b><span class="fine">/100 risk</span> <em></em></div><p class="ld-meta"></p><p class="ld-tip"></p>
+      <button type="button" class="btn small">Open review</button>`;
+    $(".ld-score b", body).textContent = Math.round(a.score);
+    const em = $(".ld-score em", body); em.textContent = a.level; em.style.background = `color-mix(in srgb, var(${col}) 22%, transparent)`; em.style.color = `var(${col})`;
+    $(".ld-meta", body).textContent = `${fmt.date(r.started_at)} · ${fmt.dur(r.duration_s)} · ${a.incidents} incident${a.incidents === 1 ? "" : "s"}`;
+    $(".ld-tip", body).textContent = a.recommendations[0] || "";
+    $("button", body).addEventListener("click", () => { showTab("review"); openSession(r.id); });
+  } catch { /* keep the placeholder */ }
+}
+loadLastDrive();
 
 function notice(msg, type = "error") {
   const n = $("#notice");
@@ -544,6 +582,7 @@ function render(s) {
   // ---- session finished -> review
   if (wasRunning && !running) {
     keepAwake(false); alarm.set(null);
+    listCameras(); loadLastDrive();
     const sid = s.last_finished_session;
     if (sid && wasSim) setTimeout(() => { showTab("lab"); showLabResult(sid); }, 600);
     else if (sid) setTimeout(() => { showTab("review"); openSession(sid); toast("Session saved — here's your review."); }, 600);

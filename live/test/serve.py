@@ -26,6 +26,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 for h in rule["headers"]:
                     if h["key"].lower() != "content-type":
                         self.send_header(h["key"], h["value"])
+        self.send_header("Cache-Control", "no-cache")  # always serve the latest edit
         super().end_headers()
 
 

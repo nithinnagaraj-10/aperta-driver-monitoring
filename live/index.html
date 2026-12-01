@@ -102,6 +102,10 @@
         <ul id="why-list"><li class="empty">Factors that raise the risk appear here.</li></ul>
       </div>
       <ul class="health" id="health"></ul>
+      <div class="idle-card last-drive" id="last-drive">
+        <h3>Last drive</h3>
+        <div id="last-drive-body"><p class="fine">Your first drive will show up here, with a score and what to watch next time.</p></div>
+      </div>
     </aside>
 
     <!-- centre: the road view -->
@@ -117,16 +121,22 @@
         <form class="start-card" id="session-form" autocomplete="off">
           <svg class="start-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#brand"/></svg>
           <h2>Ready when you are</h2>
-          <p>Sit as you would drive, face the camera, and start. Aperta learns your eyes in the first seconds.</p>
+          <p>Sit as you would drive, keep your face in view, and start.</p>
+          <ol class="start-steps">
+            <li><b>1</b><span><strong>Face the camera</strong>Eyes level, face well lit</span></li>
+            <li><b>2</b><span><strong>~10 seconds</strong>Aperta learns your eyes and head pose</span></li>
+            <li><b>3</b><span><strong>Drive</strong>Alerts only when something is wrong</span></li>
+          </ol>
           <div class="start-fields">
             <label class="fld">Driver<input id="driver" maxlength="60" placeholder="Your name (for your profile)"></label>
             <label class="fld">Source
               <select id="source-kind"><option value="camera">Webcam</option><option value="file">Recorded video</option></select>
             </label>
-            <label class="fld narrow" id="cam-index-wrap">Camera<input id="cam-index" type="number" min="0" max="9" value="0"></label>
+            <label class="fld" id="cam-index-wrap" hidden>Camera<select id="cam-index"><option value="0">Default camera</option></select></label>
             <label class="fld wide" id="file-wrap" hidden>Video file<input id="video-file" type="file" accept="video/*"></label>
           </div>
           <button type="submit" class="btn primary big" id="btn-start">Start monitoring</button>
+          <p class="start-privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Video is analysed on this device and never uploaded.</p>
         </form>
 
         <div class="telltales" aria-label="Warning lamps">
@@ -181,6 +191,17 @@
           <div><dt>Light</dt><dd id="r-light">—</dd></div>
           <div><dt>Speed</dt><dd id="r-speed">—</dd></div>
         </dl>
+      </div>
+      <div class="idle-card watch-list">
+        <h3>What Aperta watches</h3>
+        <ul>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-eyes"/></svg><span><strong>Eyes closing</strong>Closed longer than 1.5 s raises an alarm at once</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-fatigue"/></svg><span><strong>Fatigue</strong>Slow blinks, eye closure over a minute, yawns</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-road"/></svg><span><strong>Eyes off the road</strong>Looking away for more than 2 s</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-phone"/></svg><span><strong>Phone in hand</strong>A phone held in view</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#t-face"/></svg><span><strong>Out of view</strong>Your face leaves the camera</span></li>
+        </ul>
+        <p class="fine">If you stop responding, it counts down and alerts your emergency contacts.</p>
       </div>
       <button type="button" class="btn sos" id="btn-sos" title="Notify your emergency contacts now">SOS — alert my contacts</button>
     </aside>
