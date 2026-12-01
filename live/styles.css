@@ -438,6 +438,12 @@ canvas { width: 100%; display: block; }
   #tab-safety .safety { flex: 1; min-height: 0; }
   .safety > .panel:first-child { max-height: 100%; overflow-y: auto; }
   .safety .side { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--deck-3) transparent; }
+  /* Settings and Review work the same way: heading and left column fixed, right side scrolls. */
+  #tab-settings.active, #tab-review.active { display: flex; flex-direction: column; height: calc(100dvh - var(--top) - 20px - 48px); }
+  #tab-settings .set-layout, #tab-review .review { flex: 1; min-height: 0; }
+  #tab-settings .subnav { position: static; }
+  #tab-review .sessions { position: static; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--deck-3) transparent; }
+  #tab-settings .set-body, #tab-review .session-detail { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--deck-3) transparent; }
 }
 .safety .side { display: flex; flex-direction: column; gap: 18px; }
 .contacts { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 8px; }

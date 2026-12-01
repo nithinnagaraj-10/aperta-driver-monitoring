@@ -402,6 +402,7 @@ function reloadFeed() { /* the backend draws every analysed frame into the #feed
 
 /* settings sub-sections */
 $$("[data-set]").forEach((b) => b.addEventListener("click", () => {
+  const body = $("#tab-settings .set-body"); if (body) body.scrollTop = 0;     // each section starts at its top
   $$("[data-set]").forEach((x) => (x === b ? x.setAttribute("aria-current", "true") : x.removeAttribute("aria-current")));
   $$(".set-pane").forEach((p) => p.classList.toggle("active", p.dataset.pane === b.dataset.set));
 }));
@@ -861,6 +862,7 @@ async function loadSessions() {
 }
 
 async function openSession(id) {
+  $("#session-detail").scrollTop = 0;
   $$("#session-rows li.s").forEach((r) => r.classList.toggle("sel", Number(r.dataset.id) === id));
   const box = $("#session-detail");
   let d;
@@ -1421,12 +1423,13 @@ api("/api/emergency/contacts").catch(() => {});
 connect();
 reloadFeed();   // started from JS so the page's load event is not held open by the stream
 
-/* Safety net: the wheel over the fixed contacts panel scrolls the right column. */
-(() => {
-  const left = $(".safety > .panel"), side = $(".safety .side");
-  if (!left || !side) return;
+/* Fixed left columns (Safety net contacts, Settings menu): the wheel over them
+   scrolls the right-hand column, as if the whole page were scrolling. */
+for (const [l, r] of [[".safety > .panel", ".safety .side"], ["#tab-settings .subnav", "#tab-settings .set-body"]]) {
+  const left = $(l), side = $(r);
+  if (!left || !side) continue;
   left.addEventListener("wheel", (e) => {
     if (left.scrollHeight > left.clientHeight + 1 || getComputedStyle(side).overflowY !== "auto") return;
     side.scrollBy({ top: e.deltaY }); e.preventDefault();
   }, { passive: false });
-})();
+}
