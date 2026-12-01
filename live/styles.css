@@ -625,3 +625,8 @@ canvas { width: 100%; display: block; }
 
 /* web version: the live view is a canvas the browser backend draws into */
 canvas#feed { display: block; }
+
+/* Inner scroll columns (Settings, Review, Safety net) scroll without a visible scrollbar. */
+#tab-settings .set-body, #tab-review .session-detail, #tab-review .sessions, .safety .side, .safety > .panel:first-child { scrollbar-width: none; }
+#tab-settings .set-body::-webkit-scrollbar, #tab-review .session-detail::-webkit-scrollbar, #tab-review .sessions::-webkit-scrollbar,
+.safety .side::-webkit-scrollbar, .safety > .panel:first-child::-webkit-scrollbar { display: none; }
