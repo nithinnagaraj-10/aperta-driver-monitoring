@@ -5,6 +5,9 @@ import { LABELS } from "./core.js";
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
 const median = (a) => { const v = a.filter(finite).sort((x, y) => x - y); return v.length ? (v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
 const r1 = (v) => (finite(v) ? Math.round(v * 10) / 10 : null);
+// One number for the driver everywhere: the safety score (100 = no risk seen), with a plain-word grade.
+export const GRADES = { low: "Safe", moderate: "Fair", high: "Risky", critical: "Dangerous" };
+export const safetyOf = (risk) => Math.max(0, Math.min(100, Math.round(100 - (risk || 0))));
 export const levelFor = (s) => (s >= 80 ? "critical" : s >= 60 ? "high" : s >= 35 ? "moderate" : "low");
 
 export function summarizeResponses(rows) {
@@ -72,10 +75,10 @@ export function analyseSession(rec) {
     if (longest) parts.push(`The longest eye closure lasted ${r1(longest)} s.`);
     if (responses.alerts) parts.push(`${responses.ignored} of ${responses.alerts} alerts went unanswered for 10 s.`);
   }
-  parts.push(`Overall risk: ${level} (${Math.round(score)}/100).`);
+  parts.push(`Safety score: ${safetyOf(score)}/100 (${GRADES[level].toLowerCase()}).`);
 
   const recs = [];
-  if (level === "critical" || level === "high") recs.push("Overall risk was high. Do not continue a long drive in this state - take a proper rest first.");
+  if (level === "critical" || level === "high") recs.push("The safety score was low. Do not continue a long drive in this state - take a proper rest first.");
   if (issues.includes("microsleep")) recs.push("Eyes stayed closed for 1.5 s or longer. That is a microsleep risk: stop somewhere safe and sleep 20 minutes before driving on.");
   if (issues.includes("fatigue")) recs.push("Fatigue signs appeared (slow blinks, eye closure, yawning). Plan breaks every 90-120 minutes and avoid driving at your low-energy times.");
   if (issues.includes("distraction")) recs.push("Your head was turned away from the road for several seconds. Set navigation and music before starting.");
@@ -84,7 +87,7 @@ export function analyseSession(rec) {
   if (responses.alerts && responses.ignored / responses.alerts >= 0.3) recs.push("Many alerts were not answered quickly. Alerts are a warning sign in themselves - respond to them and take a break.");
   if (!recs.length) recs.push("No risky patterns this time. Keep taking a break at least every two hours.");
 
-  return { score, level, incidents: evs.length, incidents_per_hour: perHour, by_level, by_type, time_by_type, longest_closure_s: r1(longest),
+  return { score, level, safety: safetyOf(score), grade: GRADES[level], incidents: evs.length, incidents_per_hour: perHour, by_level, by_type, time_by_type, longest_closure_s: r1(longest),
     risk_periods: periods, issues, summary: parts.join(" "), recommendations: recs, responses };
 }
 
@@ -99,7 +102,7 @@ export function computeAnalytics(all, driver = "", days = 0) {
     const avgK = (k) => { const v = tl.map((p) => p[k]).filter(finite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const micro = (r.events || []).filter((e) => e.event_type === "PROLONGED_EYE_CLOSURE").length;
     return { session_id: r.id, driver: r.driver_label, started_at: r.started_at, duration_min: r1((r.duration_s || 0) / 60), risk_score: r.risk_score ?? 0,
-      incidents: (r.events || []).length, incidents_per_hour: (r.duration_s || 0) >= 600 ? r1((r.events || []).length / (r.duration_s / 3600)) : null,
+      safety: safetyOf(r.risk_score ?? 0), level: levelFor(r.risk_score ?? 0), incidents: (r.events || []).length, incidents_per_hour: (r.duration_s || 0) >= 600 ? r1((r.events || []).length / (r.duration_s / 3600)) : null,
       microsleeps: micro, alerts: resp.alerts, ignored: resp.ignored, median_response_s: resp.median_response_s, responsiveness: resp.responsiveness,
       avg_alertness: r1(avgK("attention")), avg_perclos: finite(avgK("perclos")) ? Math.round(avgK("perclos") * 1e4) / 1e4 : null };
   });
@@ -107,6 +110,7 @@ export function computeAnalytics(all, driver = "", days = 0) {
   const incidents = rows.reduce((a, r) => a + r.incidents, 0);
   const totals = { sessions: rows.length, driving_hours: r1(hours), incidents, incidents_per_hour: hours >= 0.5 ? r1(incidents / hours) : null,
     microsleeps: rows.reduce((a, r) => a + r.microsleeps, 0), avg_risk: rows.length ? r1(rows.reduce((a, r) => a + r.risk_score, 0) / rows.length) : 0 };
+  totals.avg_safety = rows.length ? safetyOf(totals.avg_risk) : null;
 
   const tod = Array.from({ length: 24 }, (_, hour) => ({ hour, driving_min: 0, incidents: 0, per_hour: null }));
   for (const r of sessions) {
@@ -150,7 +154,7 @@ export function computeAnalytics(all, driver = "", days = 0) {
   if (worst && worst.per_hour > 0) insights.push(`Most incidents per hour happen around ${String(worst.hour).padStart(2, "0")}:00.`);
   const badAlert = alert_effectiveness.find((x) => x.ignored_pct >= 30 && x.alerts >= 3);
   if (badAlert) insights.push(`${badAlert.ignored_pct}% of "${badAlert.label}" alerts were ignored - those are the ones to respond to.`);
-  if (trend) insights.push(`Session risk is ${trend.direction} over this period.`);
+  if (trend) insights.push(`Your safety score is ${trend.direction} over this period.`);
   if (rows.length && !insights.length) insights.push("No recurring problems found. Keep it up.");
 
   return { sessions: rows, drivers, totals, time_of_day: tod, repeated, alert_effectiveness, insights, trend,

@@ -69,7 +69,7 @@ function coerce(value, current, name) {
   if (n > 1e6) throw new HttpError(`${name} is unrealistically large`);
   const lim = LIMITS[name.split(".")[1]];
   if (lim && (n < lim[0] || n > lim[1])) throw new HttpError(`${name} must be between ${lim[0]} and ${lim[1]}`);
-  return Number.isInteger(current) ? Math.round(n) : n;
+  return Number.isInteger(current) && !name.endsWith("_s") ? Math.round(n) : n;      // durations may be fractional
 }
 const camel = (k) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 function applySettings(st) {

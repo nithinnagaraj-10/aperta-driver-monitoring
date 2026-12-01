@@ -26,15 +26,15 @@ export function buildReportPdf(d, LABELS) {
   y += 26;
   doc.text(M, y, "Driving session report", { size: 22, bold: true, color: INK });
   const lvlColor = LEVEL_COLORS[a.level] || ACCENT;
-  doc.text(M + W, y - 4, String(Math.round(a.score)), { size: 34, bold: true, color: INK, align: "right" });
+  doc.text(M + W, y - 4, String(a.safety), { size: 34, bold: true, color: INK, align: "right" });
   y += 16;
   const meta = [s.driver_label || "Driver", `session ${s.id}`, new Date(s.started_at * 1000).toLocaleString(), fmtDur(d.summary.duration_s)]
     .concat(s.simulated ? ["simulation"] : []).join("  ·  ");
   doc.text(M, y, meta, { size: 9.5, color: MUTED });
-  const badge = `${String(a.level).toUpperCase()} RISK`, bw = textWidth(badge, 8.5, true) + 14;
+  const badge = String(a.grade).toUpperCase(), bw = textWidth(badge, 8.5, true) + 14;
   doc.roundRect(M + W - bw, y - 10, bw, 15, 3, lvlColor);
   doc.text(M + W - bw / 2, y, badge, { size: 8.5, bold: true, color: "#FFFFFF", align: "center" });
-  doc.text(M + W - bw - 6, y, "risk out of 100", { size: 8, color: MUTED, align: "right" });
+  doc.text(M + W - bw - 6, y, "safety score out of 100", { size: 8, color: MUTED, align: "right" });
   y += 12;
   doc.line(M, y, M + W, y, { width: 2.2, color: ACCENT });
   y += 6;
@@ -46,8 +46,8 @@ export function buildReportPdf(d, LABELS) {
   const pick = (v, f) => (v === null || v === undefined ? "-" : f(v));
   const stats = [[String(a.incidents), "Incidents"], [`${a.by_level.critical} / ${a.by_level.high}`, "Critical / high"],
     [a.longest_closure_s ? fmtDur(a.longest_closure_s) : "none", "Longest eye closure"],
-    [pick(m.avg_attention, (v) => String(Math.round(v))), "Average safety score"],
-    [pick(m.avg_perclos, (v) => `${(v * 100).toFixed(1)}%`), "Average PERCLOS"],
+    [fmtDur(d.summary.duration_s), "Monitored"],
+    [pick(m.avg_perclos, (v) => `${(v * 100).toFixed(1)}%`), "Eyes closed (PERCLOS)"],
     [pick(m.face_visible_ratio, (v) => `${Math.round(v * 100)}%`), "Face visible"]];
   const bxw = (W - 2 * 10) / 3, bxh = 44;
   need(2 * bxh + 10);
@@ -146,7 +146,7 @@ export function buildReportPdf(d, LABELS) {
     for (const ln of lines) { doc.text(M + 14, y, ln, { size: 10, color: "#2B3447" }); y += 15; }
   }
   y += 10;
-  para("Scores are transparent heuristics from visual indicators (eye closure, blinking, yawning, head pose, phone), not a validated crash-risk model or a medical assessment. Aperta is a student prototype.", { size: 8.5, color: MUTED });
+  para("Scores are transparent heuristics from visual indicators (eye closure, blinking, yawning, head pose, phone), not a validated crash-risk model or a medical assessment.", { size: 8.5, color: MUTED });
 
   // ---- footer on every page
   const n = doc.pageCount, made = new Date().toLocaleString();

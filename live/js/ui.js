@@ -49,7 +49,7 @@ const LAMP_FOR = {
   PHONE_DETECTED: "lamp-phone", FACE_NOT_VISIBLE: "lamp-face", CAMERA_UNAVAILABLE: "lamp-camera",
 };
 const RISK_WORDS = {
-  idle: ["Ready", "Start a session to begin monitoring"],
+  idle: ["Ready", "Start a drive to begin"],
   safe: ["Alert", "Driver attentive, all clear"],
   caution: ["Caution", "Early signs detected"],
   warning: ["Warning", "Attention needed"],
@@ -239,7 +239,7 @@ function renderListen() {
   pill.textContent = listener.error ? "Blocked" : listener.enabled ? "On" : "Off";
   pill.className = `pill ${listener.error ? "warn" : listener.enabled ? "ok" : "no"}`;
   txt.textContent = listener.error ? `${listener.error}. Allow the microphone for this page to use it.`
-    : "During an alarm or the countdown, say “I'm OK” or “I'm awake” to respond, or “help” during the countdown to alert your contacts. The microphone is used only while an alarm is active. Your browser may process the audio online.";
+    : "Say “I'm OK” to answer an alarm, or “help” to alert contacts. The mic listens only during an alarm.";
 }
 
 const soundBtn = $("#btn-sound");
@@ -288,7 +288,7 @@ function renderLocation() {
   const pill = $("#loc-pill"), txt = $("#loc-text");
   $("#btn-loc").textContent = geo.enabled ? "Stop sharing location" : "Share location during sessions";
   if (!geo.enabled) { pill.textContent = "Off"; pill.className = "pill no";
-    txt.textContent = "Your position is only shared with your contacts during an emergency, and only if you allow it here."; return; }
+    txt.textContent = "Shared with contacts only in an emergency."; return; }
   if (geo.error) { pill.textContent = "Blocked"; pill.className = "pill warn"; txt.textContent = `Location unavailable: ${geo.error}. Allow location for this page in your browser.`; return; }
   if (geo.last) { pill.textContent = "Live"; pill.className = "pill ok";
     txt.textContent = `Fix ±${Math.round(geo.last.accuracy)} m. Sent to contacts only if an emergency alert goes out.`; return; }
@@ -332,10 +332,10 @@ async function loadLastDrive() {
     const r = list.sort((a, b) => b.started_at - a.started_at)[0];
     const d = await api(`/api/sessions/${r.id}/review`);
     const a = d.analysis, col = { critical: "--danger", high: "--warning", moderate: "--caution", low: "--safe" }[a.level] || "--safe";
-    body.innerHTML = `<div class="ld-score"><b></b><span class="fine">/100 risk</span> <em></em></div><p class="ld-meta"></p><p class="ld-tip"></p>
+    body.innerHTML = `<div class="ld-score"><b></b><span class="fine">/100</span> <em></em></div><p class="ld-meta"></p><p class="ld-tip"></p>
       <button type="button" class="btn small">Open review</button>`;
-    $(".ld-score b", body).textContent = Math.round(a.score);
-    const em = $(".ld-score em", body); em.textContent = a.level; em.style.background = `color-mix(in srgb, var(${col}) 22%, transparent)`; em.style.color = `var(${col})`;
+    $(".ld-score b", body).textContent = a.safety;
+    const em = $(".ld-score em", body); em.textContent = a.grade; em.style.background = `color-mix(in srgb, var(${col}) 22%, transparent)`; em.style.color = `var(${col})`;
     $(".ld-meta", body).textContent = `${fmt.date(r.started_at)} · ${fmt.dur(r.duration_s)} · ${a.incidents} incident${a.incidents === 1 ? "" : "s"}`;
     $(".ld-tip", body).textContent = a.recommendations[0] || "";
     $("button", body).addEventListener("click", () => { showTab("review"); openSession(r.id); });
@@ -369,7 +369,7 @@ $("#session-form").addEventListener("submit", async (e) => {
     await postJSON("/api/session/start", { source, driver });
     traceBuf.length = 0; reloadFeed(); keepAwake(true); startGeo();
   } catch (err) { notice(err.message); }
-  finally { btn.textContent = "Start monitoring"; btn.disabled = false; }
+  finally { btn.textContent = "Start drive"; btn.disabled = false; }
 });
 $("#btn-stop").addEventListener("click", async () => { try { await postJSON("/api/session/stop"); } catch (err) { notice(err.message); } });
 $("#btn-calibrate").addEventListener("click", async () => { try { await postJSON("/api/calibrate"); notice(""); } catch (err) { notice(err.message); } });
@@ -402,6 +402,20 @@ function reloadFeed() { /* the backend draws every analysed frame into the #feed
     l.setAttribute("x2", p.x - (nx / n) * 14); l.setAttribute("y2", p.y - (ny / n) * 14); g.append(l);
   }
 })();
+
+/* One-time welcome: what Aperta is, in three lines, and two ways in. */
+function showWelcome(on) {
+  const w = $("#welcome");
+  w.hidden = !on;
+  document.documentElement.classList.toggle("welcoming", on);
+  if (on) $("#wl-start").focus();
+  else store.set("welcomed", true);
+}
+$("#wl-start").addEventListener("click", () => { showWelcome(false); showTab("drive"); $("#driver").focus(); });
+$("#wl-lab").addEventListener("click", () => { showWelcome(false); showTab("lab"); });
+$("#show-welcome").addEventListener("click", () => showWelcome(true));
+$("#welcome").addEventListener("keydown", (e) => { if (e.key === "Escape") showWelcome(false); });
+if (!store.get("welcomed", false)) showWelcome(true);
 
 /* settings sub-sections */
 $$("[data-set]").forEach((b) => b.addEventListener("click", () => {
@@ -662,13 +676,13 @@ $("#btn-nearby").addEventListener("click", async () => {
 
 function renderWhy(r) {
   const ul = $("#why-list");
-  if (!r) { ul.innerHTML = `<li class="empty">Factors that raise the risk appear here.</li>`; $("#why-sum").textContent = ""; return; }
-  $("#why-sum").textContent = `risk ${Math.round(r.score)} / 100`;
-  if (!r.factors.length) { ul.innerHTML = `<li class="empty">Nothing is raising the risk right now.</li>`; return; }
+  if (!r) { ul.innerHTML = `<li class="empty">Anything that lowers the score shows here.</li>`; $("#why-sum").textContent = ""; return; }
+  $("#why-sum").textContent = r.score >= 1 ? `−${Math.round(r.score)} points` : "";
+  if (!r.factors.length) { ul.innerHTML = `<li class="empty">Nothing is lowering the score.</li>`; return; }
   const key = r.factors.map((f) => `${f.key}:${Math.round(f.points)}`).join("|");
   if (key === renderWhy.last) return;               // avoid re-rendering the same list 10x a second
   renderWhy.last = key;
-  ul.innerHTML = r.factors.map((f) => `<li class="f ${f.points < 0 ? "neg" : ""}"><b>${esc(f.label)}</b><em>${f.points > 0 ? "+" : ""}${Math.round(f.points)}</em>
+  ul.innerHTML = r.factors.map((f) => `<li class="f ${f.points < 0 ? "neg" : ""}"><b>${esc(f.label)}</b><em>${f.points > 0 ? "−" : "+"}${Math.abs(Math.round(f.points))}</em>
     ${f.detail ? `<small>${esc(f.detail)}</small>` : ""}${f.points > 0 ? `<i style="width:${Math.min(100, f.points)}%"></i>` : ""}</li>`).join("");
 }
 
@@ -854,7 +868,7 @@ async function loadSessions() {
     const li = document.createElement("li");
     li.className = "s"; li.tabIndex = 0; li.dataset.id = r.id;
     const lvl = r.risk_level || "";
-    li.innerHTML = `<span class="who"></span><span class="score ${esc(lvl)}">${r.risk_score === null || r.risk_score === undefined ? "—" : Math.round(r.risk_score)}</span>
+    li.innerHTML = `<span class="who"></span><span class="score ${esc(lvl)}" title="Safety score">${r.risk_score === null || r.risk_score === undefined ? "—" : Math.max(0, Math.round(100 - r.risk_score))}</span>
       <span class="when">${fmt.date(r.started_at)} · ${fmt.dur(r.duration_s)} · ${r.event_count} incident${r.event_count === 1 ? "" : "s"}</span>`;
     $(".who", li).textContent = r.driver_label || "Driver";
     if (r.simulated) $(".when", li).insertAdjacentHTML("afterbegin", `<span class="tag lab">Simulation</span> `);
@@ -877,7 +891,7 @@ async function openSession(id) {
   const evById = Object.fromEntries(d.events.map((e) => [e.id, e]));
   box.innerHTML = `
     <div class="rv-head">
-      <div class="rv-score"><b class="score ${a.level}">${Math.round(a.score)}</b><span>/100</span><em class="score ${a.level}">${a.level} risk</em></div>
+      <div class="rv-score"><b class="score ${a.level}">${a.safety}</b><span>/100</span><em class="score ${a.level}">${a.grade}</em></div>
       <div class="rv-title"><h2></h2><p>${fmt.date(s.started_at)} · ${fmt.dur(d.summary.duration_s)} · ${esc(s.status)}</p></div>
       <div class="rv-actions">
         <a class="btn primary" href="/api/sessions/${s.id}/report.pdf" download>Download PDF report</a>
@@ -889,11 +903,9 @@ async function openSession(id) {
       <div class="stat"><b>${a.incidents}</b><span>Incidents</span></div>
       <div class="stat"><b>${a.by_level.critical} / ${a.by_level.high}</b><span>Critical / high</span></div>
       <div class="stat"><b>${a.longest_closure_s ? fmt.dur(a.longest_closure_s) : "none"}</b><span>Longest eye closure</span></div>
-      <div class="stat"><b>${m.avg_attention === null || m.avg_attention === undefined ? "—" : Math.round(m.avg_attention)}</b><span>Avg alertness</span></div>
-      <div class="stat"><b>${fmt.pct(m.avg_perclos)}</b><span>Avg PERCLOS</span></div>
       <div class="stat"><b>${fmt.pct(m.face_visible_ratio, 0)}</b><span>Face visible</span></div>
     </div>
-    <div class="rv-section"><h2>Timeline</h2><ul class="legend"><li class="k-att">Alertness</li><li class="k-fat">Fatigue</li><li class="k-open">Eye openness</li></ul></div>
+    <div class="rv-section"><h2>Timeline</h2><ul class="legend"><li class="k-att">Safety score</li><li class="k-fat">Fatigue</li><li class="k-open">Eye openness</li></ul></div>
     <div class="panel"><canvas id="timeline" height="190"></canvas></div>
     <div class="rv-section"><h2>Incident snapshots</h2><span class="count">${snaps.length ? `${snaps.length} captured` : ""}</span></div>
     <div class="gallery" id="gallery"></div>
@@ -1345,7 +1357,7 @@ async function loadInsights() {
   sel.value = drv;
   const t = d.totals;
   $("#ins-kpis").innerHTML = d.sessions.length ? [
-    [t.sessions, "Sessions"], [`${t.driving_hours} h`, "Monitored driving"], [t.avg_risk, "Average risk"],
+    [t.sessions, "Sessions"], [`${t.driving_hours} h`, "Monitored driving"], [t.avg_safety ?? "—", "Average safety score"],
     [t.incidents_per_hour ?? "—", "Incidents per hour"], [t.microsleeps, "Possible microsleeps"],
     [d.fatigue_onset_min === null ? "—" : `${Math.round(d.fatigue_onset_min)} min`, "Typical fatigue onset"]]
     .map(([v, k]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join("") : "";
@@ -1369,7 +1381,7 @@ function drawInsights(d) {
     grid(ctx, pad, w, h, ["100", "75", "50", "25", "0"]);
     const n = d.sessions.length, bw = n ? Math.min(28, (iw / n) * 0.7) : 0;
     d.sessions.forEach((s, i) => {
-      const x = pad.l + (iw * (i + 0.5)) / n - bw / 2, y = pad.t + ih * (1 - s.risk_score / 100);
+      const x = pad.l + (iw * (i + 0.5)) / n - bw / 2, y = pad.t + ih * (1 - s.safety / 100);
       ctx.fillStyle = col(s.risk_score); ctx.fillRect(x, y, bw, pad.t + ih - y);
     });
     if (n) { ctx.fillStyle = css("--ink-3"); ctx.fillText(fmt.date(d.sessions[0].started_at), pad.l, h - 4);
@@ -1442,7 +1454,55 @@ async function loadSettings() {
     }
     form.append(fs);
   }
+  renderSensitivity(data);
 }
+
+/* Sensitivity: three presets over the handful of thresholds people actually feel.
+   Every other number stays under "Advanced settings". */
+const PRESETS = {
+  relaxed: { drowsiness: { prolonged_closure_s: 2, perclos_threshold: 0.2, long_blinks_threshold: 4, yawns_threshold: 4 },
+    distraction: { yaw_threshold_deg: 35, looking_away_s: 3 }, phone: { min_hits: 5 }, prediction: { warn_score: 45 }, alerts: { cooldown_s: 15 } },
+  balanced: { drowsiness: { prolonged_closure_s: 1.5, perclos_threshold: 0.15, long_blinks_threshold: 3, yawns_threshold: 3 },
+    distraction: { yaw_threshold_deg: 30, looking_away_s: 2 }, phone: { min_hits: 4 }, prediction: { warn_score: 35 }, alerts: { cooldown_s: 10 } },
+  strict: { drowsiness: { prolonged_closure_s: 1, perclos_threshold: 0.12, long_blinks_threshold: 2, yawns_threshold: 2 },
+    distraction: { yaw_threshold_deg: 25, looking_away_s: 1.5 }, phone: { min_hits: 3 }, prediction: { warn_score: 28 }, alerts: { cooldown_s: 8 } },
+};
+const QUICK = [["alerts", "browser_audio", "Alarm sound"], ["alerts", "voice_prompts", "Spoken prompts"],
+  ["phone", "enabled", "Phone detection", "Applies from the next drive"], ["prediction", "enabled", "Fatigue prediction", "Warns before you feel tired"]];
+const presetOf = (data) => Object.keys(PRESETS).find((name) => Object.entries(PRESETS[name])
+  .every(([sec, vals]) => Object.entries(vals).every(([k, v]) => Math.abs((data[sec] || {})[k] - v) < 1e-6))) || null;
+
+function renderSensitivity(data) {
+  const cur = presetOf(data);
+  $$("#sens [data-preset]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.preset === cur)));
+  $("#sens-pill").hidden = !!cur;
+  const d = data.drowsiness, x = data.distraction;
+  $("#sens-detail").innerHTML = `<li>Eyes closed alarm after <b>${d.prolonged_closure_s} s</b></li><li>Looking away alarm after <b>${x.looking_away_s} s</b></li><li>Head turn limit <b>${x.yaw_threshold_deg}°</b></li>`;
+  const box = $("#quick");
+  box.innerHTML = "";
+  for (const [sec, key, label, help] of QUICK) {
+    const row = document.createElement("label");
+    row.className = "toggle";
+    row.innerHTML = `<span><b></b>${help ? "<small></small>" : ""}</span><input type="checkbox" role="switch"><i aria-hidden="true"></i>`;
+    $("b", row).textContent = label;
+    if (help) $("small", row).textContent = help;
+    const input = $("input", row);
+    input.checked = !!(data[sec] || {})[key];
+    input.addEventListener("change", () => applySettingsPatch({ [sec]: { [key]: input.checked } }, `${label} ${input.checked ? "on" : "off"}.`));
+    box.append(row);
+  }
+}
+async function applySettingsPatch(body, message) {
+  const msg = $("#sens-msg");
+  try {
+    await postJSON("/api/settings", body, "PUT");
+    if (body.alerts && "voice_prompts" in body.alerts) alarm.voice = body.alerts.voice_prompts;
+    msg.textContent = message;
+    loadSettings();
+  } catch (err) { msg.textContent = err.message; }
+}
+$$("#sens [data-preset]").forEach((b) => b.addEventListener("click", () =>
+  applySettingsPatch(PRESETS[b.dataset.preset], `${b.querySelector("b").textContent} sensitivity applied.`)));
 $("#btn-save-settings").addEventListener("click", async () => {
   const body = {};
   $$("#settings-form input").forEach((i) => {
