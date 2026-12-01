@@ -77,6 +77,7 @@ export class Monitor {
     if (dist.lookingAway) cond.LOOKING_AWAY = { absYaw: Math.abs(dist.yaw), absPitch: Math.abs(dist.pitch) };
     if (ph.active) cond.PHONE_DETECTED = { confidence: this.phone.peak };
     if (missingS >= this.cfg.face.notVisibleAlertS) cond.FACE_NOT_VISIBLE = { missingS };
+    if (input.fatigueWarning && !drowsy.warning) cond.FATIGUE_PREDICTED = input.fatigueWarning;
 
     const transitions = this.alerts.update(t, wall, cond);
     for (const tr of transitions) this.record(tr, wall);
@@ -88,8 +89,8 @@ export class Monitor {
     const attentive = !!face && !drowsy.eyesClosed && !dist.lookingAway;
     const emergencyEvent = this.emergency.update(t, level, current ? current.type : "", attentive);
 
-    const factors = riskFactors({ facePresent: !!face, missingS, drowsy, dist, phone: ph.active });
-    const risk = liveRisk(factors, level, true);
+    const factors = riskFactors({ facePresent: !!face, missingS, drowsy, dist, phone: ph.active, trend: input.trend });
+    const risk = liveRisk(factors, level, true, !!input.recovering);
 
     if (t - this.lastSampleT >= 1) {
       this.lastSampleT = t;
@@ -104,7 +105,7 @@ export class Monitor {
       intensity: this.alerts.intensity(t), muted: this.alerts.muted(t),
       current: current ? { type: current.type, level: current.level, durationS: t - current.start } : null,
       emergency: { state: this.emergency.state, remaining: this.emergency.remaining(t), event: emergencyEvent, reason: this.emergency.reason },
-      calibration, transitions: transitions.map((x) => ({ kind: x.kind, type: x.ev.type, level: x.ev.level })),
+      calibration, transitions: transitions.map((x) => ({ kind: x.kind, type: x.ev.type, level: x.ev.level, id: x.ev.id })),
     };
     return this.status;
   }

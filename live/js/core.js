@@ -362,18 +362,20 @@ export class PhoneConfirm {
 }
 
 // ------------------------------------------------------------------ alerts
-export const PRIORITY = ["PROLONGED_EYE_CLOSURE", "LOOKING_AWAY", "PHONE_DETECTED", "DROWSINESS_WARNING", "FACE_NOT_VISIBLE"];
-const BASE_SEVERITY = { PROLONGED_EYE_CLOSURE: "critical", LOOKING_AWAY: "warning", PHONE_DETECTED: "warning", DROWSINESS_WARNING: "warning", FACE_NOT_VISIBLE: "warning" };
+export const PRIORITY = ["PROLONGED_EYE_CLOSURE", "LOOKING_AWAY", "PHONE_DETECTED", "DROWSINESS_WARNING", "FACE_NOT_VISIBLE", "FATIGUE_PREDICTED"];
+const BASE_SEVERITY = { PROLONGED_EYE_CLOSURE: "critical", LOOKING_AWAY: "warning", PHONE_DETECTED: "warning", DROWSINESS_WARNING: "warning", FACE_NOT_VISIBLE: "warning", FATIGUE_PREDICTED: "warning" };
 export const MESSAGES = {
   PROLONGED_EYE_CLOSURE: "Eyes closed too long — wake up!",
   DROWSINESS_WARNING: "Signs of fatigue — consider taking a break",
   LOOKING_AWAY: "Eyes on the road — head turned away",
   PHONE_DETECTED: "Phone detected in view",
   FACE_NOT_VISIBLE: "Driver's face not visible",
+  FATIGUE_PREDICTED: "Fatigue is building up — plan a break soon",
 };
 export const LABELS = {
   PROLONGED_EYE_CLOSURE: "Prolonged eye closure", DROWSINESS_WARNING: "Fatigue signs",
   LOOKING_AWAY: "Looking away", PHONE_DETECTED: "Phone in view", FACE_NOT_VISIBLE: "Face not visible",
+  FATIGUE_PREDICTED: "Rising fatigue trend",
 };
 export const LEVELS = ["advisory", "system", "warning", "critical", "emergency"];
 const RANK = Object.fromEntries(LEVELS.map((l, i) => [l, i]));
@@ -402,7 +404,7 @@ export class Alerts {
           }
           ev.last = now;
           if (!ev.active) { ev.active = true; ev.inactiveSince = null; this.maybeSound(ev, now); }
-          if (ev.severity === "warning" && now - ev.start >= this.c.escalateAfterS && type !== "DROWSINESS_WARNING") {
+          if (ev.severity === "warning" && now - ev.start >= this.c.escalateAfterS && type !== "DROWSINESS_WARNING" && type !== "FATIGUE_PREDICTED") {
             ev.severity = "critical";
             out.push({ kind: "escalated", ev });
             this.maybeSound(ev, now, true);
@@ -421,6 +423,7 @@ export class Alerts {
     return out;
   }
   eventLevel(ev, now) {
+    if (ev.type === "FATIGUE_PREDICTED") return "advisory";
     if (ev.type === "DROWSINESS_WARNING") return (ev.evidence.fatigue ?? 0) >= this.c.fatigueEscalateIndex ? "warning" : "advisory";
     if (ev.severity !== "critical") return "warning";
     if (ev.type === "PROLONGED_EYE_CLOSURE" && (ev.evidence.closureS ?? 0) >= this.c.emergencyClosureS) return "emergency";
@@ -482,7 +485,7 @@ export class Alerts {
 // -------------------------------------------------------------------- risk
 const ALERT_FLOOR = { advisory: 30, system: 30, warning: 55, critical: 80, emergency: 100 };
 
-export function riskFactors({ facePresent, missingS, drowsy, dist, phone }) {
+export function riskFactors({ facePresent, missingS, drowsy, dist, phone, trend = null }) {
   const out = [];
   const add = (key, label, points, detail) => { if (points >= 0.5) out.push({ key, label, points: Math.round(Math.min(points, 100) * 10) / 10, detail }); };
   if (!facePresent) {
@@ -496,6 +499,7 @@ export function riskFactors({ facePresent, missingS, drowsy, dist, phone }) {
     add("long_blinks", "Long blinks", 5 * Math.min(3, drowsy.longBlinks), `${drowsy.longBlinks} slow blink(s) in the last minute`);
     add("yawning", "Yawning", 4 * Math.min(3, drowsy.yawns) + (drowsy.yawning ? 6 : 0), `${drowsy.yawns} yawn(s) in the last minute`);
   }
+  if (trend && trend.ready) add("fatigue_trend", "Fatigue trend", 0.25 * trend.score, `Fatigue ${trend.score.toFixed(0)}/100 vs. your normal${trend.state === "rising" ? " and rising" : ""}`);
   if (dist && dist.reliable) {
     if (dist.lookingAway) add("head_turned", "Looking away from the road", 40, `Head turned ${Math.abs(dist.yaw).toFixed(0)}° / tilted ${Math.abs(dist.pitch).toFixed(0)}°`);
     else if (dist.deviating) add("head_turned", "Head turning away", Math.min(20, 10 * dist.deviationS), `Turned away for ${dist.deviationS.toFixed(1)} s`);
@@ -504,7 +508,7 @@ export function riskFactors({ facePresent, missingS, drowsy, dist, phone }) {
   return out.sort((a, b) => b.points - a.points);
 }
 
-export function liveRisk(factors, alertLevel, running) {
+export function liveRisk(factors, alertLevel, running, recovering = false) {
   if (!running) return { score: 0, level: "idle", safety: null, factors: [] };
   let f = [...factors];
   if (f.length > 5) {
@@ -516,11 +520,11 @@ export function liveRisk(factors, alertLevel, running) {
   if (total > score) f.push({ key: "cap", label: "Capped (emergency needs an alarm)", detail: "", points: score - total });
   const floor = ALERT_FLOOR[alertLevel] || 0;
   if (floor > score) { f.push({ key: "alarm", label: "Active alarm", detail: `A ${alertLevel} alert is in progress`, points: floor - score }); score = floor; }
-  const level = alertLevel === "emergency" ? "emergency" : score >= 75 ? "danger" : score >= 50 ? "warning" : score >= 25 ? "caution" : "safe";
+  const level = alertLevel === "emergency" ? "emergency" : score >= 75 ? "danger" : score >= 50 ? "warning" : score >= 25 || recovering ? "caution" : "safe";
   return { score, level, safety: Math.round(100 - score), factors: f };
 }
 
-const INCIDENT_BASE = { PROLONGED_EYE_CLOSURE: [65, 8], PHONE_DETECTED: [45, 3], LOOKING_AWAY: [38, 4], DROWSINESS_WARNING: [40, 0.3], FACE_NOT_VISIBLE: [25, 2] };
+const INCIDENT_BASE = { FATIGUE_PREDICTED: [28, 0.05], PROLONGED_EYE_CLOSURE: [65, 8], PHONE_DETECTED: [45, 3], LOOKING_AWAY: [38, 4], DROWSINESS_WARNING: [40, 0.3], FACE_NOT_VISIBLE: [25, 2] };
 export function incidentRisk(type, durationS, evidence = {}, peak = "") {
   const [base, perS] = INCIDENT_BASE[type] || [30, 1];
   let s = base + perS * (durationS || 0);
