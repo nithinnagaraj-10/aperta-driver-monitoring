@@ -6,15 +6,17 @@ The name says what the product protects (open, alert eyes) and how it works:
 open about its reasoning (every score is explained) and local (nothing hidden
 in a cloud). Formerly "DriveSense".
 
-## Mark — "the open-road eye"
+## Mark — "a-eye"
 
-<img src="../web/brand/logo-on-light.svg" width="260" alt="Aperta logo">
+<img src="brand-preview.png" width="600" alt="Aperta logo on dark and light, mark sizes and app icons">
 
-* Two eyelids that never meet: an eye that stays **open**.
-* Inside it, a road recedes in perspective to a vanishing point at the centre
-  of the eye, with a centre lane line: **eyes on the road**.
-* Three strokes and one shape — legible at 16 px, no gradients, no shield,
-  no steering wheel, no "AI" clichés.
+* A lowercase **a**, in the same weight as the wordmark, whose round bowl is
+  an **open eye** with a pupil at its centre: the letter of the name and what
+  the product watches, in one shape.
+* One ring, one stem, one dot. No gradients, no shields or steering wheels;
+  reads at 16 px and works in a single colour.
+* On dark the pupil is soft blue (`#9DB7DA`); on light and on the app tile it
+  is deep blue (`#3D6299`).
 
 All assets are generated from one geometry definition:
 
@@ -22,7 +24,7 @@ All assets are generated from one geometry definition:
 python scripts/build_brand.py
 ```
 
-| File (`web/brand/`) | Use |
+| File (`web/brand/`, `live/brand/`) | Use |
 |---|---|
 | `mark.svg` | symbol on dark |
 | `logo-on-dark.svg`, `logo-on-light.svg` | lockup (wordmark converted to outlines - no font needed) |

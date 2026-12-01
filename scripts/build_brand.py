@@ -3,17 +3,17 @@ build_brand.py - Generates every Aperta brand asset from one geometry definition
 
     python scripts/build_brand.py
 
-Writes to web/brand/:
-    mark.svg               the symbol (currentColor strokes, iris pupil)
+Writes the same files to web/brand/ (desktop app) and live/brand/ (web app):
+    mark.svg               the symbol on dark
     logo-on-dark.svg       symbol + wordmark for dark backgrounds
     logo-on-light.svg      symbol + wordmark for light backgrounds
     favicon.svg            rounded app tile
     icon-192.png, icon-512.png, apple-touch-icon.png   raster app icons
 
-The mark - "the open-road eye": two eyelids that never meet (an eye that
-stays open - aperta, Latin/Italian for "open") framing a road that recedes
-in perspective to a vanishing point at the centre of the eye, with a centre
-lane line: eyes open, on the road.
+The mark - "a-eye": a lowercase a, set in the same weight as the wordmark,
+whose round bowl is an open eye with a pupil at its centre. One ring, one
+stem, one dot: it reads at 16 px, works in one colour, and the letter ties it
+to the name (aperta, Latin/Italian for "open").
 
 The wordmark is converted to outlines with fontTools (a matplotlib
 dependency), so the SVG logos need no font installed.
@@ -24,42 +24,37 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "web" / "brand"
+OUTS = [ROOT / "web" / "brand", ROOT / "live" / "brand"]
 FONT = ROOT / "web" / "fonts" / "BarlowSemiCondensed-SemiBold.ttf"
 
-# --- brand colours (also defined as CSS tokens in web/styles.css) ---------------
-NIGHT = "#0B1120"        # deep cabin blue-black
-INK = "#EDF2F9"
-INK_ON_LIGHT = "#0B1120"
-IRIS = "#8DB4FF"         # brand accent on dark
-IRIS_DEEP = "#2F5FD0"    # brand accent on light
+# --- brand colours (also CSS tokens in the app stylesheets) ---------------------
+NIGHT = "#121314"        # graphite background
+INK = "#EDEDEA"          # mark and text on dark
+INK_ON_LIGHT = "#121314"
+IRIS = "#9DB7DA"         # pupil on dark
+IRIS_DEEP = "#3D6299"    # pupil on light, and on the app tile
+TILE = "#E9EDF3"         # app-icon tile
 
-# --- mark geometry on a 64-unit grid -------------------------------------------
-UPPER = ((6.0, 33.0), (17.0, 13.0), (47.0, 13.0), (58.0, 33.0))            # cubic: upper lid
-LOWER = ((15.0, 45.0), (21.0, 49.5), (43.0, 49.5), (49.0, 45.0))          # cubic: lower lid
-ROAD = ((30.6, 22.5), (33.4, 22.5), (41.5, 47.5), (22.5, 47.5))           # perspective road
-LANE = (((32.0, 31.0), (32.0, 35.0)), ((32.0, 39.0), (32.0, 43.5)))       # centre lane dashes
-STROKE = 4.8
-LANE_W = 1.9
-
-
-def _c(p):
-    return " ".join(f"{x:g} {y:g}" for x, y in p)
+# --- mark geometry on a 64-unit grid --------------------------------------------
+RING_C = (29.75, 32.0)   # centre of the bowl (the eye)
+RING_R = 15.5            # centre-line radius of the ring
+STROKE = 9.0             # ring and stem weight
+STEM_X = 49.75           # stem centre line
+STEM_Y = (16.5, 47.5)    # stem centre-line ends (round caps add STROKE/2)
+PUPIL_R = 5.2
 
 
-def mark_paths(ink: str, iris: str, cut: str) -> str:
-    """`cut` = background colour used for the lane dashes."""
-    u, l = UPPER, LOWER
-    road = "M" + "L".join(f"{x:g} {y:g}" for x, y in ROAD) + "Z"
-    lane = "".join(f"M{a[0]:g} {a[1]:g}V{b[1]:g}" for a, b in LANE)
-    return (f'<path d="M{_c(u[:1])}C{_c(u[1:])}M{_c(l[:1])}C{_c(l[1:])}" fill="none" stroke="{ink}" '
-            f'stroke-width="{STROKE}" stroke-linecap="round"/>'
-            f'<path d="{road}" fill="{iris}"/>'
-            f'<path d="{lane}" stroke="{cut}" stroke-width="{LANE_W}" stroke-linecap="round"/>')
+def mark_paths(ink: str, pupil: str, k: float = 1.0, dx: float = 0.0, dy: float = 0.0) -> str:
+    cx, cy = RING_C
+    T = lambda x, y: (dx + x * k, dy + y * k)
+    (rx, ry), (sx, s0), (_, s1) = T(cx, cy), T(STEM_X, STEM_Y[0]), T(STEM_X, STEM_Y[1])
+    return (f'<circle cx="{rx:g}" cy="{ry:g}" r="{RING_R * k:g}" fill="none" stroke="{ink}" stroke-width="{STROKE * k:g}"/>'
+            f'<path d="M{sx:g} {s0:g}V{s1:g}" stroke="{ink}" stroke-width="{STROKE * k:g}" stroke-linecap="round"/>'
+            f'<circle cx="{rx:g}" cy="{ry:g}" r="{PUPIL_R * k:g}" fill="{pupil}"/>')
 
 
 def wordmark_path(text: str = "aperta", size: float = 44.0, x0: float = 0.0, baseline: float = 0.0,
-                  tracking: float = 0.5) -> tuple:
+                  tracking: float = 0.0) -> tuple:
     """SVG path data for `text` in the brand typeface, plus its advance width."""
     from fontTools.pens.svgPathPen import SVGPathPen
     from fontTools.pens.transformPen import TransformPen
@@ -76,72 +71,59 @@ def wordmark_path(text: str = "aperta", size: float = 44.0, x0: float = 0.0, bas
     return pen.getCommands(), x - x0 - tracking
 
 
-def lockup(ink: str, iris: str, bg: str) -> str:
-    d, width = wordmark_path(size=46.0, x0=74.0, baseline=47.0)
-    w = 74.0 + width + 4
+def lockup(ink: str, pupil: str) -> str:
+    d, width = wordmark_path(size=50.0, x0=72.0, baseline=48.0, tracking=-0.4)
+    w = 72.0 + width + 2
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.1f} 64" role="img" aria-label="Aperta">'
-            f'{mark_paths(ink, iris, bg)}<path d="{d}" fill="{ink}"/></svg>\n')
+            f'{mark_paths(ink, pupil)}<path d="{d}" fill="{ink}"/></svg>\n')
 
 
-def build_svgs() -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "mark.svg").write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Aperta">'
-        + mark_paths(INK, IRIS, NIGHT) + "</svg>\n")
-    (OUT / "logo-on-dark.svg").write_text(lockup(INK, IRIS, NIGHT))
-    (OUT / "logo-on-light.svg").write_text(lockup(INK_ON_LIGHT, IRIS_DEEP, "#FFFFFF"))
-    (OUT / "favicon.svg").write_text(
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" '
-        f'fill="{NIGHT}"/><g transform="translate(1.6 1.6) scale(.95)">{mark_paths(INK, IRIS, NIGHT)}</g></svg>\n')
+def tile_svg() -> str:
+    # mark at 70 % on the tile, optically centred
+    k, off = 0.7, 64 * 0.15
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="{TILE}"/>'
+            f'{mark_paths(INK_ON_LIGHT, IRIS_DEEP, k, off - 0.5, off)}</svg>\n')
 
 
-def build_pngs() -> None:
-    """Raster icons drawn with Pillow (4x supersampled for smooth edges)."""
+def build_svgs(out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "mark.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Aperta">'
+                                  + mark_paths(INK, IRIS) + "</svg>\n")
+    (out / "logo-on-dark.svg").write_text(lockup(INK, IRIS))
+    (out / "logo-on-light.svg").write_text(lockup(INK_ON_LIGHT, IRIS_DEEP))
+    (out / "favicon.svg").write_text(tile_svg())
+
+
+def build_pngs(out: Path) -> None:
+    """Raster app icons drawn with Pillow (4x supersampled for smooth edges)."""
     from PIL import Image, ImageDraw
 
-    def bez(p, steps=64):
-        (x0, y0), (x1, y1), (x2, y2), (x3, y3) = p
-        out = []
-        for i in range(steps + 1):
-            t = i / steps
-            u = 1 - t
-            out.append((u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3,
-                        u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3))
-        return out
-
-    def hexrgb(h):
+    def rgb(h):
         return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
-    for size, name, pad in ((192, "icon-192.png", 0.16), (512, "icon-512.png", 0.16), (180, "apple-touch-icon.png", 0.12)):
+    for size, name, pad in ((192, "icon-192.png", 0.17), (512, "icon-512.png", 0.17), (180, "apple-touch-icon.png", 0.15)):
         S = size * 4
-        img = Image.new("RGB", (S, S), hexrgb(NIGHT))
+        img = Image.new("RGB", (S, S), rgb(TILE))
         dr = ImageDraw.Draw(img)
         k = S * (1 - 2 * pad) / 64.0
-        off = S * pad
-        P = lambda pt: (off + pt[0] * k, off + pt[1] * k)
-        w = STROKE * k
-        ink = hexrgb(INK)
-        for seg in (bez(UPPER), bez(LOWER)):
-            pts = [P(p) for p in seg]
-            for (x1, y1), (x2, y2) in zip(pts, pts[1:]):          # stroke as overlapping discs: seamless curve
-                for i in range(6):
-                    t = i / 6
-                    x, y = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
-                    dr.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=ink)
-        dr.polygon([P(p) for p in ROAD], fill=hexrgb(IRIS))
-        lw = LANE_W * k
-        for a_, b_ in LANE:
-            (x1, y1), (x2, y2) = P(a_), P(b_)
-            dr.line([(x1, y1), (x2, y2)], fill=hexrgb(NIGHT), width=int(lw))
-            for x, y in ((x1, y1), (x2, y2)):
-                dr.ellipse((x - lw / 2, y - lw / 2, x + lw / 2, y + lw / 2), fill=hexrgb(NIGHT))
-        img.resize((size, size), Image.LANCZOS).save(OUT / name, optimize=True)
+        ox, oy = S * pad - 0.5 * k, S * pad
+        P = lambda x, y: (ox + x * k, oy + y * k)
+        cx, cy = P(*RING_C)
+        ro, ri = (RING_R + STROKE / 2) * k, (RING_R - STROKE / 2) * k
+        dr.ellipse((cx - ro, cy - ro, cx + ro, cy + ro), fill=rgb(INK_ON_LIGHT))
+        dr.ellipse((cx - ri, cy - ri, cx + ri, cy + ri), fill=rgb(TILE))
+        sx, s0 = P(STEM_X, STEM_Y[0]); _, s1 = P(STEM_X, STEM_Y[1]); hw = STROKE / 2 * k
+        dr.rounded_rectangle((sx - hw, s0 - hw, sx + hw, s1 + hw), radius=hw, fill=rgb(INK_ON_LIGHT))
+        pr = PUPIL_R * k
+        dr.ellipse((cx - pr, cy - pr, cx + pr, cy + pr), fill=rgb(IRIS_DEEP))
+        img.resize((size, size), Image.LANCZOS).save(out / name, optimize=True)
 
 
 if __name__ == "__main__":
-    build_svgs()
-    try:
-        build_pngs()
-    except ImportError as exc:                              # Pillow ships with matplotlib
-        print(f"PNG icons skipped: {exc}", file=sys.stderr)
-    print("Brand assets written to", OUT)
+    for out in OUTS:
+        build_svgs(out)
+        try:
+            build_pngs(out)
+        except ImportError as exc:                          # Pillow ships with matplotlib
+            print(f"PNG icons skipped: {exc}", file=sys.stderr)
+        print("Brand assets written to", out)

@@ -165,28 +165,20 @@ def _register_fonts() -> tuple:
         return "Helvetica-Bold", "Helvetica-Bold"
 
 
-def draw_mark(canvas, x: float, y: float, size: float, ink, iris, cut) -> None:
-    """The Aperta mark (same geometry as scripts/build_brand.py) as PDF vectors; (x, y) = bottom-left."""
+def draw_mark(canvas, x: float, y: float, size: float, ink, iris, cut=None) -> None:
+    """The Aperta "a-eye" mark (same geometry as scripts/build_brand.py) as PDF vectors; (x, y) = bottom-left.
+    `cut` is unused (kept for callers written against the old mark)."""
     k = size / 64.0
     P = lambda px, py: (x + px * k, y + (64 - py) * k)
     canvas.saveState()
-    canvas.setLineCap(1)
     canvas.setStrokeColor(ink)
-    canvas.setLineWidth(4.8 * k)
-    for (a, b, c, d) in (((6, 33), (17, 13), (47, 13), (58, 33)), ((15, 45), (21, 49.5), (43, 49.5), (49, 45))):
-        canvas.bezier(*P(*a), *P(*b), *P(*c), *P(*d))
-    path = canvas.beginPath()
-    pts = [(30.6, 22.5), (33.4, 22.5), (41.5, 47.5), (22.5, 47.5)]
-    path.moveTo(*P(*pts[0]))
-    for pt in pts[1:]:
-        path.lineTo(*P(*pt))
-    path.close()
+    canvas.setLineWidth(9 * k)
+    cx, cy = P(29.75, 32)
+    canvas.circle(cx, cy, 15.5 * k, stroke=1, fill=0)
+    canvas.setLineCap(1)
+    canvas.line(*P(49.75, 16.5), *P(49.75, 47.5))
     canvas.setFillColor(iris)
-    canvas.drawPath(path, stroke=0, fill=1)
-    canvas.setStrokeColor(cut)
-    canvas.setLineWidth(1.9 * k)
-    canvas.line(*P(32, 31), *P(32, 35))
-    canvas.line(*P(32, 39), *P(32, 43.5))
+    canvas.circle(cx, cy, 5.2 * k, stroke=0, fill=1)
     canvas.restoreState()
 
 
