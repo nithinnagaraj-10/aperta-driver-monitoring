@@ -1126,10 +1126,10 @@ async function loadSafety() {
   const capNames = { hazard_lights: "Hazard lights", controlled_slowdown: "Controlled slowdown", vehicle_speed: "Vehicle speed" };
   $("#vehicle-caps").innerHTML = Object.entries(info.vehicle.capabilities).map(([k, v]) => `<li><span>${capNames[k] || esc(k)}</span>
       <span class="pill ${v.available ? "ok" : "no"}">${v.available ? "Connected" : "Not available"}</span><small>${esc(v.reason || "")}</small></li>`).join("");
-  const stageText = { countdown: "Countdown started", cancelled: "Countdown cancelled", notify: "Alert sent", test: "Test alert",
+  const stageText = { session: "Drive", countdown: "Countdown started", cancelled: "Countdown cancelled", notify: "Alert sent", test: "Test alert",
     all_clear: "All-clear", vehicle: "Vehicle action", sos: "SOS pressed", rehearsal: "Rehearsal (test video, nothing sent)" };
   $("#elog").innerHTML = info.log.length ? info.log.map((r) => `<li><time>${new Date(r.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
-      <span class="${r.ok === 0 ? "bad" : ""}">${esc(stageText[r.stage] || r.stage)}${r.channel ? ` · ${esc(r.channel)}` : ""}${r.target ? ` → ${esc(r.target)}` : ""}${r.detail ? ` — ${esc(r.detail)}` : ""}</span></li>`).join("")
+      <span class="${r.ok === 0 ? "bad" : ""}">${esc(stageText[r.stage] || r.stage)}${r.channel ? ` · ${esc(r.channel)}` : ""}${r.target ? ` → ${esc(r.target)}` : ""}${r.detail ? ` · ${esc(r.detail)}` : ""}</span></li>`).join("")
     : `<li class="empty">Nothing yet.</li>`;
   renderLocation();
   renderListen();
@@ -1420,3 +1420,13 @@ api("/api/emergency/contacts").catch(() => {});
 
 connect();
 reloadFeed();   // started from JS so the page's load event is not held open by the stream
+
+/* Safety net: the wheel over the fixed contacts panel scrolls the right column. */
+(() => {
+  const left = $(".safety > .panel"), side = $(".safety .side");
+  if (!left || !side) return;
+  left.addEventListener("wheel", (e) => {
+    if (left.scrollHeight > left.clientHeight + 1 || getComputedStyle(side).overflowY !== "auto") return;
+    side.scrollBy({ top: e.deltaY }); e.preventDefault();
+  }, { passive: false });
+})();
