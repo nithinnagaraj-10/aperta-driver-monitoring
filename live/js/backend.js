@@ -11,7 +11,7 @@ import { Monitor } from "./engine.js";
 import { SCENARIOS, scenarioFace, scenarioPerson, scenarioSummary, drawScenarioFrame } from "./lab.js";
 import { DB } from "./db.js";
 import { analyseSession, computeAnalytics, summarizeResponses } from "./analysis.js";
-import { buildReportHtml } from "./report.js";
+import { buildReportPdf } from "./reportpdf.js";
 import { zipFiles } from "./zip.js";
 
 const now = () => Date.now() / 1000;
@@ -1078,13 +1078,15 @@ async function download(path) {
   let m;
   const save = (name, data, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
   if ((m = u.pathname.match(/^\/api\/sessions\/(\d+)\/report\.pdf$/))) {
+    // A real PDF file, built in the browser: "Download" saves it, "Open" shows it in the browser's PDF viewer.
     const rec = await getSession(m[1]);
-    const html = buildReportHtml(review(rec), LABELS);
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    const w = window.open(url, "_blank");
-    if (!w) { save(`aperta_report_session_${rec.id}.html`, html, "text/html"); return; }
-    if (!q.get("inline")) w.addEventListener("load", () => setTimeout(() => w.print(), 300));
-    return;
+    const pdf = buildReportPdf(review(rec), LABELS), name = `aperta_report_session_${rec.id}.pdf`;
+    if (q.get("inline")) {
+      const url = URL.createObjectURL(pdf);
+      if (window.open(url, "_blank")) { setTimeout(() => URL.revokeObjectURL(url), 120000); return; }
+      URL.revokeObjectURL(url);                          // pop-up blocked: download instead
+    }
+    return save(name, pdf);
   }
   if ((m = u.pathname.match(/^\/api\/export\/session\/(\d+)\.json$/))) { const rec = await getSession(m[1]); return save(`session_${rec.id}.json`, JSON.stringify(rec, null, 2), "application/json"); }
   if (u.pathname === "/api/export/events.csv") {
