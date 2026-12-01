@@ -252,3 +252,38 @@ test("a 2 s closure is still a prolonged closure", () => {
   for (let i = 0; i < 100; i++) { const t = i / 20; st = d.update(t, t > 1 && t < 3 ? 0.05 : 0.9, 0.1, 0.5, 0.65); seen ||= st.prolonged; }
   assert.ok(seen);
 });
+
+// ---- face lost: turned head vs. empty seat
+import { Monitor as M2 } from "../js/engine.js";
+import { CONFIG as C2 } from "../js/core.js";
+function presenceRun({ person, turnFirst }) {
+  const m = new M2(C2), seen = new Set(), fps = 15;
+  const face = { leftEar: 0.3, rightEar: 0.3, mar: 0.05, leftEyeWidth: 40, rightEyeWidth: 40, blinkLeft: null, blinkRight: null };
+  for (let i = 0; i < 25 * fps; i++) {
+    const t = i / fps, f = i % 3 === 0;
+    let input;
+    if (t < 10) input = { face, pose: { yaw: 0, pitch: 0 } };                                   // facing the road
+    else if (t < 11) input = { face, pose: { yaw: turnFirst ? 25 : 0, pitch: 0 } };             // starting to turn
+    else input = { face: null, pose: null };                                                    // face gone
+    input.phoneRan = f; input.phoneScore = 0;
+    input.personScore = person === undefined ? undefined : t < 11 ? 0.9 : person;
+    const s = m.step(t, t * 1000, input);
+    for (const tr of s.transitions) if (tr.kind === "started") seen.add(tr.type);
+  }
+  return seen;
+}
+test("head turned out of tracking with the driver still in the seat -> look at the road", () => {
+  const seen = presenceRun({ person: 0.85, turnFirst: true });
+  assert.ok(seen.has("LOOKING_AWAY"), [...seen].join());
+  assert.ok(!seen.has("FACE_NOT_VISIBLE"), [...seen].join());
+});
+test("empty seat -> driver not detected, not 'look at the road'", () => {
+  const seen = presenceRun({ person: 0, turnFirst: false });
+  assert.ok(seen.has("FACE_NOT_VISIBLE"), [...seen].join());
+  assert.ok(!seen.has("LOOKING_AWAY"), [...seen].join());
+});
+test("without a person detector, a head turn just before the face vanished counts as looking away", () => {
+  assert.ok(presenceRun({ person: undefined, turnFirst: true }).has("LOOKING_AWAY"));
+  const still = presenceRun({ person: undefined, turnFirst: false });
+  assert.ok(still.has("FACE_NOT_VISIBLE") && !still.has("LOOKING_AWAY"));
+});

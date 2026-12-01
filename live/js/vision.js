@@ -21,7 +21,7 @@ export class Vision {
       try {
         phone = await ObjectDetector.createFromOptions(files, {
           baseOptions: { modelAssetPath: new URL("../models/efficientdet_lite0.tflite", import.meta.url).href, delegate },
-          runningMode: "VIDEO", scoreThreshold: 0.3, maxResults: 3, categoryAllowlist: ["cell phone"],
+          runningMode: "VIDEO", scoreThreshold: 0.3, maxResults: 5, categoryAllowlist: ["cell phone", "person"],
         });
       } catch (e) { console.warn("Phone detector unavailable:", e); }
       return { face, phone };
@@ -42,7 +42,7 @@ export class Vision {
     const ts = Math.max(Math.round(nowMs), this.lastTs + 1);    // MediaPipe needs strictly increasing time
     this.lastTs = ts;
     const w = video.videoWidth, h = video.videoHeight;
-    const out = { face: null, pose: null, landmarks: null, phoneRan: false, phoneScore: null, phoneBox: null, w, h };
+    const out = { face: null, pose: null, landmarks: null, phoneRan: false, phoneScore: null, phoneBox: null, personScore: null, w, h };
     if (!w || !h) return out;
     let res;
     try { res = this.face.detectForVideo(video, ts); } catch (e) { console.warn(e); return out; }
@@ -64,11 +64,14 @@ export class Vision {
       out.phoneRan = true;
       try {
         const det = this.phone.detectForVideo(video, ts);
-        let best = null;
+        let best = null, person = 0;                   // the same detector also tells us whether someone is in the seat
         for (const d of det.detections || []) {
           const c = d.categories && d.categories[0];
-          if (c && (!best || c.score > best.score)) best = { score: c.score, box: d.boundingBox };
+          if (!c) continue;
+          if (c.categoryName === "person") { person = Math.max(person, c.score); continue; }
+          if (!best || c.score > best.score) best = { score: c.score, box: d.boundingBox };
         }
+        out.personScore = person;
         out.phoneScore = best ? best.score : 0;
         out.phoneBox = best ? best.box : null;
       } catch (e) { console.warn(e); out.phoneScore = 0; }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CONFIG } from "../js/core.js";
 import { Monitor } from "../js/engine.js";
-import { SCENARIOS, scenarioFace } from "../js/lab.js";
+import { SCENARIOS, scenarioFace, scenarioPerson } from "../js/lab.js";
 import { analyseSession, computeAnalytics, summarizeResponses } from "../js/analysis.js";
 import { zipFiles } from "../js/zip.js";
 
@@ -17,7 +17,7 @@ function run(sc) {
     const phone = sc.phonePhases.some(([a, b]) => t >= a && t < b);
     const s = m.step(t, t * 1000, {
       face: f ? { leftEar: f.ear, rightEar: f.ear, mar: f.mar, leftEyeWidth: 40, rightEyeWidth: 40, blinkLeft: null, blinkRight: null } : null,
-      pose: f ? { yaw: f.yaw, pitch: f.pitch } : null, phoneRan: frame % 3 === 0, phoneScore: phone ? 0.82 : 0 });
+      pose: f ? { yaw: f.yaw, pitch: f.pitch } : null, phoneRan: frame % 3 === 0, phoneScore: phone ? 0.82 : 0, personScore: scenarioPerson(sc, t) ? 0.9 : 0 });
     for (const tr of s.transitions) if (tr.kind === "started") seen.add(tr.type);
     if (s.emergency.state === "countdown") countdown = true;
   }

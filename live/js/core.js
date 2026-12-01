@@ -383,14 +383,14 @@ const BASE_SEVERITY = { PROLONGED_EYE_CLOSURE: "critical", LOOKING_AWAY: "warnin
 export const MESSAGES = {
   PROLONGED_EYE_CLOSURE: "Eyes closed too long — wake up!",
   DROWSINESS_WARNING: "Signs of fatigue — consider taking a break",
-  LOOKING_AWAY: "Eyes on the road — head turned away",
+  LOOKING_AWAY: "Look at the road — concentrate on driving",
   PHONE_DETECTED: "Phone detected in view",
-  FACE_NOT_VISIBLE: "Driver's face not visible",
+  FACE_NOT_VISIBLE: "Driver not detected",
   FATIGUE_PREDICTED: "Fatigue is building up — plan a break soon",
 };
 export const LABELS = {
   PROLONGED_EYE_CLOSURE: "Prolonged eye closure", DROWSINESS_WARNING: "Fatigue signs",
-  LOOKING_AWAY: "Looking away", PHONE_DETECTED: "Phone in view", FACE_NOT_VISIBLE: "Face not visible",
+  LOOKING_AWAY: "Looking away", PHONE_DETECTED: "Phone in view", FACE_NOT_VISIBLE: "Driver not detected",
   FATIGUE_PREDICTED: "Rising fatigue trend",
 };
 export const LEVELS = ["advisory", "system", "warning", "critical", "emergency"];
@@ -501,11 +501,12 @@ export class Alerts {
 // -------------------------------------------------------------------- risk
 const ALERT_FLOOR = { advisory: 30, system: 30, warning: 55, critical: 80, emergency: 100 };
 
-export function riskFactors({ facePresent, missingS, drowsy, dist, phone, trend = null }) {
+export function riskFactors({ facePresent, missingS, drowsy, dist, phone, trend = null, presence = null }) {
   const out = [];
   const add = (key, label, points, detail) => { if (points >= 0.5) out.push({ key, label, points: Math.round(Math.min(points, 100) * 10) / 10, detail }); };
   if (!facePresent) {
-    add("face_missing", "Face not visible", Math.min(50, 15 * missingS), `No face for ${missingS.toFixed(1)} s`);
+    if (presence === "turned_away") add("head_turned", "Looking away from the road", Math.min(50, 15 * missingS), `Head turned away from the camera for ${missingS.toFixed(1)} s`);
+    else add("face_missing", "Driver not detected", Math.min(50, 15 * missingS), `No driver in view for ${missingS.toFixed(1)} s`);
     return out;
   }
   if (drowsy) {

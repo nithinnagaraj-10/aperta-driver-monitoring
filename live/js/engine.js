@@ -5,6 +5,8 @@ import {
   incidentRisk, liveRisk, riskFactors,
 } from "./core.js";
 
+const PERSON_MIN = 0.4;   // object-detector score that counts as someone in the seat
+
 export class Monitor {
   constructor(cfg = CONFIG) {
     this.cfg = cfg;
@@ -23,6 +25,8 @@ export class Monitor {
     this.alerts.reset(); this.emergency.reset();
     this.mouth = new MouthBaseline();
     this.missingSince = null;
+    this.lastTurn = { t: -Infinity, turned: false };   // head pose just before the face was lost
+    this.personSeenT = -Infinity; this.personCheckedT = -Infinity;
     this.incidents = [];          // finished + open incidents for this session
     this.timeline = [];           // 1 Hz samples for charts / export
     this.lastSampleT = -Infinity;
@@ -70,13 +74,37 @@ export class Monitor {
     else if (this.missingSince === null) this.missingSince = t;
     const missingS = this.missingSince === null ? 0 : t - this.missingSince;
 
+    // ---- face lost: head turned away, or nobody in the seat?
+    // A face turned far to the side (or down) is no longer tracked, so "no face"
+    // alone does not mean the driver left. The object detector also reports a
+    // person; without it, the head pose just before the face vanished decides.
+    const dc = this.cfg.distraction;
+    if (face && pose && this.looking.baseline) {
+      const ry = Math.abs(pose.yaw - this.looking.baseline.yaw), rp = Math.abs(pose.pitch - this.looking.baseline.pitch);
+      this.lastTurn = { t, turned: ry >= 0.5 * dc.yawThresholdDeg || rp >= 0.5 * dc.pitchThresholdDeg, yaw: ry, pitch: rp };
+    }
+    if (input.phoneRan && Number.isFinite(input.personScore)) {
+      this.personCheckedT = t;
+      if (input.personScore >= PERSON_MIN) this.personSeenT = t;
+    }
+    let presence = "present";
+    if (!face) {
+      const checked = t - this.personCheckedT <= 1.5;            // detector ran recently
+      const person = checked ? t - this.personSeenT <= 1.5 : null;
+      const turnedBefore = this.lastTurn.turned && this.missingSince - this.lastTurn.t <= 1.5;
+      presence = person === true || (person === null && turnedBefore) ? "turned_away" : "not_detected";
+    }
+    const awayNoFace = presence === "turned_away" && missingS >= dc.lookingAwayS;
+
     // ---- conditions -> alerts
     const cond = {};
     if (drowsy.prolonged) cond.PROLONGED_EYE_CLOSURE = { closureS: drowsy.closureS, openness: eye ? eye.openness : 0 };
     if (drowsy.warning) cond.DROWSINESS_WARNING = { perclos: drowsy.perclos, longBlinks: drowsy.longBlinks, yawns: drowsy.yawns, fatigue: drowsy.fatigue };
-    if (dist.lookingAway) cond.LOOKING_AWAY = { absYaw: Math.abs(dist.yaw), absPitch: Math.abs(dist.pitch) };
+    if (dist.lookingAway || awayNoFace) cond.LOOKING_AWAY = awayNoFace && !dist.lookingAway
+      ? { absYaw: this.lastTurn.yaw || 0, absPitch: this.lastTurn.pitch || 0, faceTurned: 1 }
+      : { absYaw: Math.abs(dist.yaw), absPitch: Math.abs(dist.pitch) };
     if (ph.active) cond.PHONE_DETECTED = { confidence: this.phone.peak };
-    if (missingS >= this.cfg.face.notVisibleAlertS) cond.FACE_NOT_VISIBLE = { missingS };
+    if (presence === "not_detected" && missingS >= this.cfg.face.notVisibleAlertS) cond.FACE_NOT_VISIBLE = { missingS };
     if (input.fatigueWarning && !drowsy.warning) cond.FATIGUE_PREDICTED = input.fatigueWarning;
 
     const transitions = this.alerts.update(t, wall, cond);
@@ -86,10 +114,10 @@ export class Monitor {
     const current = this.alerts.current();
 
     // ---- emergency workflow
-    const attentive = !!face && !drowsy.eyesClosed && !dist.lookingAway;
+    const attentive = !!face && !drowsy.eyesClosed && !dist.lookingAway && !awayNoFace;
     const emergencyEvent = this.emergency.update(t, level, current ? current.type : "", attentive);
 
-    const factors = riskFactors({ facePresent: !!face, missingS, drowsy, dist, phone: ph.active, trend: input.trend });
+    const factors = riskFactors({ facePresent: !!face, missingS, drowsy, dist, phone: ph.active, trend: input.trend, presence });
     const risk = liveRisk(factors, level, true, !!input.recovering);
 
     if (t - this.lastSampleT >= 1) {
@@ -101,7 +129,7 @@ export class Monitor {
     }
 
     this.status = {
-      t, face: !!face, missingS, eye, drowsy, dist, phone: ph, risk, level, alarm,
+      t, face: !!face, missingS, presence, eye, drowsy, dist, phone: ph, risk, level, alarm,
       intensity: this.alerts.intensity(t), muted: this.alerts.muted(t),
       current: current ? { type: current.type, level: current.level, durationS: t - current.start } : null,
       emergency: { state: this.emergency.state, remaining: this.emergency.remaining(t), event: emergencyEvent, reason: this.emergency.reason },

@@ -2,7 +2,7 @@
 // through the real decision engine, flagged as simulated, never alert anyone.
 const OPEN_EAR = 0.29, CLOSED_EAR = 0.05;
 
-const P = (seconds, label, o = {}) => ({ seconds, label, blinkPeriod: 4, blinkS: [0.15, 0.15], eyesClosed: false, yaw: 0, pitch: 0, yawnEvery: 0, face: true, phone: false, ...o });
+const P = (seconds, label, o = {}) => ({ seconds, label, blinkPeriod: 4, blinkS: [0.15, 0.15], eyesClosed: false, yaw: 0, pitch: 0, yawnEvery: 0, face: true, person: null, phone: false, ...o });
 function sc(key, title, tests, phases, expect, extra = {}) {
   const duration = phases.reduce((a, p) => a + p.seconds, 0);
   const phonePhases = [];
@@ -28,8 +28,11 @@ export const SCENARIOS = [
   sc("ignoring", "Ignoring warnings", "Repeated long distractions without response: alerts escalate to critical, then to the emergency countdown.",
     [P(10, "Normal"), P(14, "Looking away", { yaw: 45 }), P(6, "Normal"), P(14, "Looking away", { yaw: -45 }), P(6, "Normal"),
       P(10, "Looking away", { yaw: 45 }), P(10, "Normal")], { LOOKING_AWAY: true }),
-  sc("camera_view", "Face leaves the view", "The driver leaves the camera view for 6 s, then returns.",
-    [P(12, "Normal"), P(6, "Out of view", { face: false }), P(12, "Normal")], { FACE_NOT_VISIBLE: true, PROLONGED_EYE_CLOSURE: false }),
+  sc("camera_view", "Driver leaves the seat", "Nobody is in view for 6 s: \"Driver not detected\", not a look-away warning.",
+    [P(12, "Normal"), P(6, "Out of view", { face: false }), P(12, "Normal")], { FACE_NOT_VISIBLE: true, LOOKING_AWAY: false, PROLONGED_EYE_CLOSURE: false }),
+  sc("turned_away", "Head turned out of view", "The driver turns so far the face can't be tracked, but is still in the seat: \"Look at the road\", not \"Driver not detected\".",
+    [P(12, "Normal"), P(1, "Turning", { yaw: 25 }), P(6, "Head turned away", { face: false, person: true }), P(10, "Normal")],
+    { LOOKING_AWAY: true, FACE_NOT_VISIBLE: false, PROLONGED_EYE_CLOSURE: false }),
 ];
 
 function phaseAt(s, t) {
@@ -37,6 +40,12 @@ function phaseAt(s, t) {
   for (const p of s.phases) { if (t < acc + p.seconds) return [p, t - acc]; acc += p.seconds; }
   const last = s.phases[s.phases.length - 1];
   return [last, last.seconds];
+}
+
+/** Whether a person is in the seat at scenario time t (for the person detector). */
+export function scenarioPerson(s, t) {
+  const [p] = phaseAt(s, t);
+  return p.person === null ? p.face : p.person;
 }
 
 /** Face measurements the scripted driver produces at scenario time t (null = out of view). */
@@ -82,6 +91,10 @@ export function drawScenarioFrame(c, spec, phone, t, s) {
     }
     g.fillStyle = "#7a3b3b"; g.beginPath(); g.ellipse(cx + spec.yaw * 0.3, cy + 62, 30, spec.mar > 0.5 ? 26 : 6, 0, 0, 2 * Math.PI); g.fill();
     g.fillStyle = "rgba(237,242,249,.8)"; g.font = "13px system-ui"; g.fillText(spec.label, 16, H - 16);
+  } else if (s && scenarioPerson(s, t)) {           // head turned away: back of the head and shoulders
+    g.fillStyle = "#2a3550"; g.beginPath(); g.ellipse(W / 2, H / 2 + 220, 190, 120, 0, Math.PI, 2 * Math.PI); g.fill();
+    g.fillStyle = "#2b2220"; g.beginPath(); g.ellipse(W / 2 + 30, H / 2 + 10, 100, 135, 0, 0, 2 * Math.PI); g.fill();
+    g.fillStyle = "rgba(237,242,249,.8)"; g.font = "13px system-ui"; g.fillText("Head turned away", 16, H - 16);
   } else { g.fillStyle = "rgba(237,242,249,.7)"; g.font = "600 20px system-ui"; g.fillText("Driver out of view", W / 2 - 90, H / 2); }
   if (phone) { g.fillStyle = "#11151f"; g.fillRect(420, 260, 90, 150); g.strokeStyle = "#8DB4FF"; g.lineWidth = 2; g.strokeRect(426, 268, 78, 128); }
 }

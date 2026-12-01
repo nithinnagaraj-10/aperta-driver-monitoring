@@ -8,7 +8,7 @@
 // the static site itself and ntfy alerts the user sets up.
 import { CONFIG, LABELS, incidentRisk, percentile } from "./core.js";
 import { Monitor } from "./engine.js";
-import { SCENARIOS, scenarioFace, scenarioSummary, drawScenarioFrame } from "./lab.js";
+import { SCENARIOS, scenarioFace, scenarioPerson, scenarioSummary, drawScenarioFrame } from "./lab.js";
 import { DB } from "./db.js";
 import { analyseSession, computeAnalytics, summarizeResponses } from "./analysis.js";
 import { buildReportHtml } from "./report.js";
@@ -389,7 +389,7 @@ function handleCalibration(s, st) {
   } else s.calibration.message = "Calibration failed: your face was not seen clearly. Face the camera in good light and try again.";
 }
 
-const EV_KEYS = { closureS: "closure_s", absYaw: "abs_yaw_deg", absPitch: "abs_pitch_deg", missingS: "missing_s", longBlinks: "long_blinks", fatigue: "fatigue_index" };
+const EV_KEYS = { closureS: "closure_s", absYaw: "abs_yaw_deg", absPitch: "abs_pitch_deg", missingS: "missing_s", faceTurned: "face_turned", longBlinks: "long_blinks", fatigue: "fatigue_index" };
 const snakeEvidence = (e = {}) => Object.fromEntries(Object.entries(e).map(([k, v]) => [EV_KEYS[k] || k, finite(v) ? round(v, 3) : v]));
 
 function syncEvent(s, inc) {
@@ -714,7 +714,7 @@ function labTick(s) {
     const spec = scenarioFace(sc, s.simT);
     const phoneOn = sc.phonePhases.some(([a, b]) => s.simT >= a && s.simT < b);
     const a = { face: spec ? { leftEar: spec.ear, rightEar: spec.ear, mar: spec.mar, leftEyeWidth: 40, rightEyeWidth: 40, blinkLeft: null, blinkRight: null } : null,
-      pose: spec ? { yaw: spec.yaw, pitch: spec.pitch } : null, phoneRan: s.frames % 3 === 0, phoneScore: phoneOn ? 0.82 : 0,
+      pose: spec ? { yaw: spec.yaw, pitch: spec.pitch } : null, phoneRan: s.frames % 3 === 0, phoneScore: phoneOn ? 0.82 : 0, personScore: scenarioPerson(sc, s.simT) ? 0.9 : 0,
       phoneBox: phoneOn ? { originX: 420, originY: 260, width: 90, height: 150 } : null, w: 640, h: 480, landmarks: null };
     drawScenarioFrame(s.labCanvas, spec, phoneOn, s.simT, sc);
     s.luma = 110; s.lastFace = spec ? spec.ear : null;
@@ -797,7 +797,7 @@ function liveStatus(s) {
     camera: { status: "ok", message: "" }, calibration: { ...s.calibration }, simulation: simInfo(s),
     alerts: { active: Object.values(A.open).map(evOf), current: cur ? evOf(cur) : null, alarm_level: st.alarm, level: st.level, intensity: round(st.intensity, 2),
       muted: st.muted, muted_for_s: round(Math.max(0, A.mutedUntil - t), 1), fast_escalation: false, fast_reason: "" },
-    face: { present: st.face, missing_s: round(st.missingS, 1) },
+    face: { present: st.face, missing_s: round(st.missingS, 1), presence: st.presence },
     eyes: e ? { openness: round(e.openness, 3), left_openness: round(e.left, 3), right_openness: round(e.right, 3), closed_threshold: e.closedThreshold,
       open_threshold: e.openThreshold, mode: e.mode, confidence: round(e.confidence, 2), samples: e.samples } : null,
     drowsiness: { eyes_closed: d.eyesClosed, closure_duration: round(d.closureS, 2), window_coverage: round(d.coverage, 3), perclos: round(d.perclos, 4),

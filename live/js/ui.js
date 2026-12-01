@@ -11,18 +11,18 @@ const EVENT_LABELS = {
   PROLONGED_EYE_CLOSURE: "Eyes closed too long",
   DROWSINESS_WARNING: "Fatigue signs",
   FATIGUE_PREDICTED: "Fatigue building up",
-  LOOKING_AWAY: "Looking away from the road",
+  LOOKING_AWAY: "Look at the road",
   PHONE_DETECTED: "Phone in view",
-  FACE_NOT_VISIBLE: "Face not visible",
+  FACE_NOT_VISIBLE: "Driver not detected",
   CAMERA_UNAVAILABLE: "Camera unavailable",
 };
 const ADVICE = {
   PROLONGED_EYE_CLOSURE: "Open your eyes and pull over somewhere safe to rest.",
   DROWSINESS_WARNING: "You're showing signs of fatigue. Plan a break soon.",
   FATIGUE_PREDICTED: "Your blinking is drifting from your normal pattern. Plan a break in the next few minutes.",
-  LOOKING_AWAY: "Bring your eyes back to the road.",
+  LOOKING_AWAY: "Concentrate on driving and don't get distracted. Drive safe.",
   PHONE_DETECTED: "Put the phone away while driving.",
-  FACE_NOT_VISIBLE: "The camera can't see your face. Check its position.",
+  FACE_NOT_VISIBLE: "No one is in view. Sit in the driver's seat facing the camera.",
   CAMERA_UNAVAILABLE: "Monitoring paused while the camera reconnects.",
 };
 /* Spoken prompts: short, varied wording (the same sentence over and over is
@@ -30,13 +30,13 @@ const ADVICE = {
 const SPOKEN = {
   advisory: { DROWSINESS_WARNING: ["You seem tired. Consider a break soon.", "Signs of fatigue. Plan a stop."],
               FATIGUE_PREDICTED: ["Fatigue is building up. Plan a break soon.", "Your alertness is dropping. Find a place to rest."] },
-  warning: { LOOKING_AWAY: ["Eyes on the road.", "Look ahead, please.", "Watch the road."],
+  warning: { LOOKING_AWAY: ["Look at the road, please.", "Concentrate on driving.", "Don't get distracted. Drive safe."],
              PHONE_DETECTED: ["Please put the phone down.", "Phone away while driving."],
-             FACE_NOT_VISIBLE: ["I can't see your face.", "Check the camera, I can't see you."],
+             FACE_NOT_VISIBLE: ["Driver not detected.", "I can't detect the driver. Please sit in view of the camera."],
              DROWSINESS_WARNING: ["Strong signs of fatigue. Please take a break.", "You are getting drowsy. Stop and rest soon."] },
   critical: { PROLONGED_EYE_CLOSURE: ["Wake up! Open your eyes.", "Eyes open! Now!"],
-              LOOKING_AWAY: ["Look at the road now!", "Road! Now!"],
-              PHONE_DETECTED: ["Phone down now!"], FACE_NOT_VISIBLE: ["Driver, respond!"] },
+              LOOKING_AWAY: ["Look at the road now!", "Eyes on the road, now!"],
+              PHONE_DETECTED: ["Phone down now!"], FACE_NOT_VISIBLE: ["Driver not detected. Please respond!"] },
   emergency: { "*": ["Emergency. Are you OK? Press the button, or say I'm OK."] },
   rest: { suggest: ["You might want to plan a break in the next half hour."],
           recommend: ["Time for a break. Find a safe place to stop within fifteen minutes."],
@@ -515,7 +515,7 @@ function render(s) {
   if (running && eyes) {
     eyeBar("eye-l", eyes.left_openness, eyes.closed_threshold); eyeBar("eye-r", eyes.right_openness, eyes.closed_threshold);
     $("#eye-mode").textContent = { default: "standard thresholds", learning: "learning your eyes…", adaptive: "adapted to you", calibrated: "calibrated", profile: "from your profile" }[eyes.mode] || eyes.mode;
-  } else { eyeBar("eye-l", null); eyeBar("eye-r", null); $("#eye-mode").textContent = running ? "no face" : "—"; }
+  } else { eyeBar("eye-l", null); eyeBar("eye-r", null); $("#eye-mode").textContent = !running ? "—" : s.face && s.face.presence === "turned_away" ? "head turned away" : "no driver in view"; }
 
   const set = (id, v) => ($(`#${id}`).textContent = running ? v : "—");
   set("r-closure", d.eyes_closed ? fmt.dur(d.closure_duration) : "open");
@@ -791,9 +791,9 @@ function evidenceText(type, e = {}) {
     case "PROLONGED_EYE_CLOSURE": return `closed ${fmt.n(e.closure_s, 1)} s`;
     case "FATIGUE_PREDICTED": return `trend ${fmt.n(e.trend_score, 0)}/100, +${fmt.n(e.slope_per_min, 1)}/min`;
     case "DROWSINESS_WARNING": return `PERCLOS ${fmt.pct(e.perclos, 0)}, ${e.long_blinks ?? 0} long blinks, ${e.yawns ?? 0} yawns`;
-    case "LOOKING_AWAY": return `turned ${fmt.n(e.abs_yaw_deg, 0)}° / tilted ${fmt.n(e.abs_pitch_deg, 0)}°`;
+    case "LOOKING_AWAY": return e.face_turned || e.faceTurned ? "head turned away from the camera" : `turned ${fmt.n(e.abs_yaw_deg, 0)}° / tilted ${fmt.n(e.abs_pitch_deg, 0)}°`;
     case "PHONE_DETECTED": return `confidence ${fmt.n(e.confidence, 2)}`;
-    case "FACE_NOT_VISIBLE": return `missing ${fmt.n(e.missing_s, 1)} s`;
+    case "FACE_NOT_VISIBLE": return `no driver in view for ${fmt.n(e.missing_s, 1)} s`;
     case "CAMERA_UNAVAILABLE": return "no frames from camera";
     default: return "";
   }
