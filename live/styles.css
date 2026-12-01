@@ -688,3 +688,12 @@ html.welcoming { overflow: hidden; }
 .wl-acts { display: flex; flex-wrap: wrap; gap: 12px; }
 .wl-fine { color: var(--ink-3); font-size: .8rem; margin: 26px 0 0; }
 @media (max-width: 700px) { .wl-points { grid-template-columns: 1fr; gap: 18px; } .wl-logo { margin-bottom: 28px; } }
+
+/* logo lockup drawn from the #brand symbol (no image file to go stale in a cache) */
+.lockup { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); }
+.lockup-mark { height: 100%; width: auto; aspect-ratio: 1; }
+.lockup-word { font: 600 1.6rem/1 var(--display); letter-spacing: .01em; margin-top: -2px; }
+.wl-logo.lockup { height: 40px; width: auto; }
+.wl-logo .lockup-word { font-size: 1.9rem; }
+.about-logo.lockup { height: 56px; width: auto; }
+.about-logo .lockup-word { font-size: 2.6rem; }

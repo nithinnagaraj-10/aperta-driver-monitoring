@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#121314">
 <meta name="description" content="Aperta: driver drowsiness and distraction monitoring. Eyes open. Mind on the road.">
 <title>Aperta · Eyes open. Mind on the road.</title>
-<link rel="icon" type="image/svg+xml" href="brand/favicon.svg">
-<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="brand/favicon.svg?v=3">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png?v=3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -18,7 +18,7 @@
 <!-- Icon sprite: one stroke style (1.75 px on a 24 grid, round caps) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="brand" viewBox="0 0 64 64"><circle cx="29.75" cy="32" r="15.5" fill="none" stroke="currentColor" stroke-width="9"/><path d="M49.75 16.5V47.5" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><circle cx="29.75" cy="32" r="5.2" fill="var(--iris)"/></symbol>
-  <symbol id="i-drive" viewBox="0 0 24 24"><path d="M3 12.5C6.5 6 17.5 6 21 12.5M7 17c3 1.6 7 1.6 10 0"/><path d="M11.4 9.5h1.2l2.4 7.5H9z"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><path d="M4.6 18.5a8.5 8.5 0 1 1 14.8 0"/><path d="M12 14.5l4-4.5M12 6.5v1.5M6.2 9.2l1.2.9M17.8 9.2l-1.2.9"/><circle cx="12" cy="14.5" r="1.4"/></symbol>
   <symbol id="i-review" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M3.5 9h17M8 4v5M16 4v5M7.5 13.5h4M7.5 16.5h7"/></symbol>
   <symbol id="i-insights" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></symbol>
   <symbol id="i-safety" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M5.9 5.9l3.6 3.6M14.5 14.5l3.6 3.6M18.1 5.9l-3.6 3.6M9.5 14.5l-3.6 3.6"/></symbol>
@@ -397,7 +397,7 @@
       </div>
       <div class="set-pane about" data-pane="about">
         <div class="about-hero">
-          <img class="about-logo" src="brand/logo-on-dark.svg" alt="Aperta" width="200" height="63">
+          <div class="lockup about-logo" role="img" aria-label="Aperta"><svg class="lockup-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#brand"/></svg><span class="lockup-word">aperta</span></div>
           <div>
             <p class="tagline">Eyes open. Mind on the road. <button type="button" class="link" id="show-welcome">Show welcome</button></p>
             <p><b>Aperta</b> is Latin for <i>open</i>. It notices when your eyes close or leave the road, and always shows why.</p>
@@ -463,7 +463,7 @@
 <!-- ========================================================= WELCOME -->
 <div class="welcome" id="welcome" hidden role="dialog" aria-modal="true" aria-labelledby="wl-title">
   <div class="wl-card">
-    <img class="wl-logo" src="brand/logo-on-dark.svg" alt="Aperta" width="150" height="47">
+    <div class="lockup wl-logo" role="img" aria-label="Aperta"><svg class="lockup-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#brand"/></svg><span class="lockup-word">aperta</span></div>
     <h1 id="wl-title">Eyes open.<br>Mind on the road.</h1>
     <p class="wl-lead">Aperta watches for drowsiness and distraction through your webcam, and warns you before it becomes dangerous.</p>
     <ul class="wl-points">
